@@ -1,0 +1,3 @@
+<Page x:Class="ParkingApp.SessionsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Сессии">
+ <ScrollViewer Background="{DynamicResource CanvasBrush}" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Layout" Margin="18,20"/></ScrollViewer>
+</Page>

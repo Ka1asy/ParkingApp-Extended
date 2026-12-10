@@ -1,0 +1,8 @@
+﻿CREATE TABLE BookingRequests (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    SpotId INT NOT NULL FOREIGN KEY REFERENCES ParkingSpots(Id),
+    PlateNumber NVARCHAR(20) NOT NULL,
+    Phone NVARCHAR(20) NOT NULL,
+    RequestDate DATETIME NOT NULL DEFAULT GETDATE(),
+    Status NVARCHAR(20) NOT NULL DEFAULT 'Ожидает'
+);

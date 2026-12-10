@@ -1,0 +1,16 @@
+<Window x:Class="ParkingApp.BookingWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Бронирование" Width="390" Height="480" WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
+ <StackPanel>
+
+
+
+
+    <TextBlock Text="Оставьте заявку, оператор подтвердит бронирование." Style="{StaticResource Caption}" Margin="0,7,0,25"/>
+    <TextBlock Foreground="{DynamicResource InkBrush}" Text="Госномер автомобиля" FontWeight="SemiBold" Margin="0,0,0,8"/>
+    <TextBox x:Name="TxtPlate"/>
+    <TextBlock Foreground="{DynamicResource InkBrush}" Text="Номер телефона" FontWeight="SemiBold" Margin="0,16,0,8"/>
+    <TextBox x:Name="TxtPhone"/>
+    <Button Content="Отправить заявку" Click="BtnSend_Click" Height="50" Margin="0,26,0,0"/>
+
+
+ </StackPanel>
+</Window>

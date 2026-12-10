@@ -1,0 +1,21 @@
+<Page x:Class="ParkingApp.RequestsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Заявки">
+ <Grid Background="{DynamicResource CanvasBrush}" Margin="18,20,18,8">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,18"><TextBlock Text="Заявки" Style="{StaticResource Heading}"/><TextBlock Text="Подтвердите или отклоните бронирование" Style="{StaticResource Caption}" Margin="0,6,0,0"/></StackPanel>
+  <ListView Grid.Row="1" x:Name="LvRequests">
+   <ListView.ItemTemplate><DataTemplate>
+    <Border Style="{StaticResource Card}">
+     <StackPanel>
+      <Border Background="#FFF3D8" CornerRadius="10" Padding="10,5" HorizontalAlignment="Left"><TextBlock Text="Ожидает" Foreground="#946200" FontSize="12" FontWeight="SemiBold"/></Border>
+      <TextBlock Foreground="{DynamicResource InkBrush}" Text="{Binding Info}" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" Margin="0,12,0,5"/>
+      <TextBlock Text="{Binding Phone}" Style="{StaticResource Caption}"/>
+      <UniformGrid Columns="2" Margin="0,16,0,0">
+       <Button Content="Одобрить" Click="BtnApprove_Click" Tag="{Binding Id}" Margin="0,0,5,0"/>
+       <Button Content="Отклонить" Click="BtnReject_Click" Tag="{Binding Id}" Style="{StaticResource Danger}" Margin="5,0,0,0"/>
+      </UniformGrid>
+     </StackPanel>
+    </Border>
+   </DataTemplate></ListView.ItemTemplate>
+  </ListView>
+ </Grid>
+</Page>
