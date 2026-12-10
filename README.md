@@ -1,19 +1,21 @@
 <div align="center">
 
+<img src="ParkingApp/Assets/ParkingApp.png" alt="ParkingApp Extended" width="96">
+
 # 🅿 ParkingApp Extended
 
 ### Расширенная информационная система управления автостоянкой
 
 **Desktop parking management system · C# · WPF · SQL Server**
 
-[![Version](https://img.shields.io/badge/Release-v4.0%20Extended-1764ED?style=for-the-badge)](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0)
+[![Version](https://img.shields.io/badge/Release-v4.0.1%20Extended-1764ED?style=for-the-badge)](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0.1)
 ![C#](https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/WPF-Windows-0078D4?style=for-the-badge)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)
 ![Checks](https://img.shields.io/badge/Integration%20checks-53%20passed-15803D?style=for-the-badge)
 
-[**Возможности**](#возможности) · [**Галерея**](#галерея) · [**Запуск**](#быстрый-старт) · [**Релиз**](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0)
+[**Возможности**](#возможности) · [**Галерея**](#галерея) · [**Запуск**](#быстрый-старт) · [**Релиз**](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0.1)
 
 </div>
 
@@ -22,6 +24,8 @@
 ## О проекте
 
 **ParkingApp Extended** — настольное Windows-приложение для автоматизации работы автостоянки: от бронирования места и регистрации автомобиля до оформления оплаты, анализа выручки и администрирования сотрудников.
+
+Обновление **v4.0.1** добавляет фирменную иконку Windows и отдельное группирование приложения на панели задач.
 
 Проект вырос из учебной информационной системы в самостоятельную расширенную редакцию, в которой реализованы практические сценарии работы администратора, оператора и гостя. Интерфейс выполнен в компактной мобильной стилистике с поддержкой светлой и тёмной тем.
 
@@ -175,9 +179,11 @@ dotnet run --project ParkingApp.Checks -- integration
 
 <div align="center">
 
-**ParkingApp Extended · v4.0**<br>
+
+
+**ParkingApp Extended · v4.0.1**<br>
 Автор репозитория: [Ka1asy](https://github.com/Ka1asy)
 
-[Посмотреть исходный код](https://github.com/Ka1asy/ParkingApp-Extended) · [Открыть релиз v4.0](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0)
+[Посмотреть исходный код](https://github.com/Ka1asy/ParkingApp-Extended) · [Открыть релиз v4.0.1](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v4.0.1)
 
 </div>
