@@ -87,7 +87,7 @@ class Program
         Reject(()=>ParkingData.AuditHistory(),"operator cannot read audit log");
         Role(3,guest);
         Reject(()=>ParkingData.SaveClient(null,"А","",0),"guest denied");
-        ParkingData.Request(1,"А123ВС56","+79990000000");
+        ParkingData.Request(1,"А123ВС56","+79990000000",60);
         Reject(()=>ParkingData.Request(1,"А123ВС56","+79990000000"),"duplicate request");
         Role(2,op);
         int request=Id("SELECT Id FROM BookingRequests");
@@ -97,11 +97,22 @@ class Program
         ParkingData.Start(vehicle,1,1);
         Reject(()=>ParkingData.Start(vehicle,2,1),"duplicate active vehicle");
         int session=Id("SELECT Id FROM ParkingSessions WHERE Status=N'Активна'");
-        Execute("UPDATE ParkingSessions SET TimeIn=DATEADD(minute,-70,GETDATE()) WHERE Id=@id",("@id",session));
+        Check(Id($"SELECT GuestUserId FROM ParkingSessions WHERE Id={session}")==guest,"booking linked to guest account");
+        Check(Id($"SELECT DATEDIFF(minute,TimeIn,ExpectedEnd) FROM ParkingSessions WHERE Id={session}")==60,"planned duration inherited from booking");
+        Execute("UPDATE ParkingSessions SET TimeIn=DATEADD(minute,-70,GETDATE()),ExpectedEnd=DATEADD(minute,-10,GETDATE()) WHERE Id=@id",("@id",session));
+        Check(ParkingData.Notifications().Count(n=>n.SessionId==session&&n.Kind=="due")==1,"operator receives due alert");
+        Check(ParkingData.Notifications().Count(n=>n.SessionId==session&&n.Kind=="due")==1,"no duplicate alert on polling");
+        Role(1,admin);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="due"),"administrator receives due alert");
+        Role(3,guest);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="due"&&!n.Read),"guest receives own due alert");
+        ParkingData.ReadNotifications(session,"due");Check(ParkingData.Notifications().Single(n=>n.SessionId==session&&n.Kind=="due").Read,"guest read state persisted");
+        Role(3,Id("SELECT Id FROM Users WHERE Login=N'new-guest'"));Check(!ParkingData.Notifications().Any(n=>n.SessionId==session),"other guest cannot see session alerts");
+        Role(2,op);Check(!ParkingData.Notifications().Single(n=>n.SessionId==session&&n.Kind=="due").Read,"read state is separate per account");
         Check(ParkingData.LiveSessions().Single(x=>x.Id==session).Price(DateTime.Now)==180,"live timer price matches tariff and discount");
         var quote=ParkingData.Quote(session);
         Check(quote.Amount==180,"actual session charge including discount");
         ParkingData.Complete(quote,"Карта");
+        Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="closed"),"operator receives completed alert");
+        Role(3,guest);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="closed"),"guest receives completed alert");Role(2,op);
         Check(Id("SELECT COUNT(*) FROM Payments WHERE Amount=180 AND Status=N'Оплачено'")==1,"payment recorded");
         Check(Id("SELECT COUNT(*) FROM ParkingSpots WHERE Id=1 AND Status=N'Свободно'")==1,"spot released");
         var receipt=ParkingData.Receipt(session);Check(receipt.Amount==180&&receipt.Method=="Карта"&&receipt.Operator.Contains("demo-operator"),"receipt stores actual payment and operator");
@@ -115,6 +126,8 @@ class Program
         using(var z=ZipFile.OpenRead(xlsx)){using var sheet=z.GetEntry("xl/worksheets/sheet1.xml")!.Open();var xml=XDocument.Load(sheet);Check(xml.Descendants().Any(e=>e.Name.LocalName=="v"&&decimal.TryParse(e.Value,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var v)&&v==180),"valid XLSX export with numeric revenue");}
         var html=Path.Combine(output,"receipt.html");ReportFiles.ReceiptHtml(html,receipt);Check(File.ReadAllText(html).Contains("180"),"electronic receipt saved");
         if(args.Length>1){
+            var autoDir=Path.Combine(output,"automatic");var auto=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today);Check(File.Exists(auto)&&new FileInfo(auto).Length>0,"automatic backup created and verified");
+            Check(BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today)==auto,"daily backup is idempotent");
             var backup=Path.Combine(output,"test_"+Guid.NewGuid().ToString("N")+".bak");ParkingData.Backup(backup);Check(File.Exists(backup)&&new FileInfo(backup).Length>0,"SQL backup created");
             var restored=ParkingData.RestoreBackup(backup);Check(restored.StartsWith("ParkingApp_Check_Restored_"),"backup restored into separate test database");
             var cs=new SqlConnectionStringBuilder(AppSession.ConnectionString){InitialCatalog=restored};using var c=new SqlConnection(cs.ConnectionString);c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM Payments WHERE Amount=180",c);Check((int)cmd.ExecuteScalar()! == 1,"restored database contains payment history");
@@ -137,17 +150,18 @@ class Program
             Capture(new BookingWindow(1),"03-booking",path);
             Role(2,op);Capture(Host(new RequestsPage()),"04-requests",path);
             Capture(Host(new SessionsPage()),"05-sessions",path);
+            Capture(Host(new SessionsPage(),930),"05-sessions-desktop",path);
             Capture(Host(new DirectoryPage()),"06-directory",path);
-            Role(1,admin);Capture(new MainWindow(),"07-admin",path);
+            Role(1,admin);Capture(new MainWindow(),"07-admin-desktop",path);var mobileAdmin=new MainWindow();mobileAdmin.ApplyLayout(false);Capture(mobileAdmin,"07-admin",path);
             CaptureDialog(ExtendedUi.ShowReports,"08-reports",path);
             CaptureDialog(ExtendedUi.ShowAudit,"09-audit",path);
             CaptureDialog(()=>ExtendedUi.ShowReceipt(Id("SELECT TOP 1 SessionId FROM Payments ORDER BY Id DESC")),"10-receipt",path);
             CaptureDialog(ExtendedUi.ShowBackups,"11-backups",path);
             Theme.Apply(true);var login=new LoginWindow();((TextBox)login.FindName("TxtLogin")).Text="example-login";((PasswordBox)login.FindName("TxtPassword")).Password="Example123";
-            Capture(login,"12-dark-login",path);Capture(new MainWindow(),"13-dark-admin",path);Role(3,guest);Capture(new MainWindow(),"14-dark-map",path);Theme.Apply(false);
+            Capture(login,"12-dark-login",path);var darkAdmin=new MainWindow();darkAdmin.ApplyLayout(false);Capture(darkAdmin,"13-dark-admin",path);Role(3,guest);Capture(new MainWindow(),"14-dark-map",path);Theme.Apply(false);
             app.Shutdown();
     }
-    static Window Host(Page page)=>new Window{Width=430,Height=820,Content=new Frame{Content=page,NavigationUIVisibility=System.Windows.Navigation.NavigationUIVisibility.Hidden}};
+    static Window Host(Page page,double width=430)=>new Window{Width=width,Height=820,Content=new Frame{Content=page,NavigationUIVisibility=System.Windows.Navigation.NavigationUIVisibility.Hidden}};
     static void Capture(Window w,string name,string path)
     {
         w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=20;w.Top=20;w.ShowInTaskbar=false;w.Show();

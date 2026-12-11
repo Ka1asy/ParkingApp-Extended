@@ -4,7 +4,7 @@ using System.Data;
 namespace ParkingApp;
 public partial class AdminPage:Page
 {
-    public AdminPage(){InitializeComponent();Ui.Run(LoadRevenue);}
+    public AdminPage(){InitializeComponent();SizeChanged+=(_,_)=>{ActionsGrid.Columns=SummaryGrid.Columns=ActualWidth>=720?2:1;};Ui.Run(LoadRevenue);}
     private void BtnReports_Click(object sender,RoutedEventArgs e)=>Ui.Run(ExtendedUi.ShowReports);
     private void BtnAudit_Click(object sender,RoutedEventArgs e)=>Ui.Run(ExtendedUi.ShowAudit);
     private void BtnBackup_Click(object sender,RoutedEventArgs e)=>Ui.Run(ExtendedUi.ShowBackups);

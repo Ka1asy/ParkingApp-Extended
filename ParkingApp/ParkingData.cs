@@ -91,13 +91,13 @@ internal static partial class ParkingData
     public static List<Choice> Vehicles() => Choices("SELECT Id, PlateNumber FROM Vehicles ORDER BY PlateNumber");
     public static List<Choice> ActiveSessions() => Choices(@"SELECT s.Id, v.PlateNumber + N' · место ' + p.Number + N' · ' + CONVERT(nvarchar(16), s.TimeIn,120)
         FROM ParkingSessions s JOIN Vehicles v ON v.Id=s.VehicleId JOIN ParkingSpots p ON p.Id=s.SpotId WHERE s.Status=N'Активна' ORDER BY s.TimeIn");
-    public static void Request(int spot, string plate, string phone)
+    public static void Request(int spot, string plate, string phone,int plannedMinutes=120)
     {
-        Guest(); plate = Plate(plate); phone = Phone(phone, true);
+        Guest(); plate = Plate(plate); phone = Phone(phone, true); ValidateDuration(plannedMinutes);
         Tx((c,t) => {
             Require((string?)Scalar(c,t,"SELECT Status FROM ParkingSpots WITH (UPDLOCK,HOLDLOCK) WHERE Id=@id",("@id",spot)) == "Свободно", "Место уже недоступно.");
             Require((int)Scalar(c,t,"SELECT COUNT(*) FROM BookingRequests WHERE Status=N'Ожидает' AND (SpotId=@id OR PlateNumber=@p)",("@id",spot),("@p",plate))! == 0, "Активная заявка уже существует.");
-            Change(c,t,"INSERT INTO BookingRequests (SpotId,PlateNumber,Phone,Status) VALUES (@id,@p,@ph,N'Ожидает')",("@id",spot),("@p",plate),("@ph",phone)); Audit(c,t,"Заявка на бронь",$"Место #{spot}; авто {plate}"); return 0;
+            Change(c,t,"INSERT INTO BookingRequests (SpotId,PlateNumber,Phone,Status,GuestUserId,PlannedMinutes) VALUES (@id,@p,@ph,N'Ожидает',@g,@m)",("@id",spot),("@p",plate),("@ph",phone),("@g",AppSession.UserId),("@m",plannedMinutes)); Audit(c,t,"Заявка на бронь",$"Место #{spot}; авто {plate}; {plannedMinutes} мин"); return 0;
         });
     }
     public static void ProcessRequest(int id, bool approve)
@@ -159,16 +159,19 @@ internal static partial class ParkingData
             }else Change(c,t,"INSERT INTO Tariffs(Name,HourPrice,DayPrice,GraceMinutes) VALUES(@n,@h,@d,@g)",("@n",name),("@h",hour),("@d",day),("@g",grace)); Audit(c,t,id.HasValue?"Тариф изменён":"Тариф добавлен",name); return 0;
         });
     }
-    public static void Start(int vehicle,int spot,int tariff)
+    public static void Start(int vehicle,int spot,int tariff,int plannedMinutes=0)
     {
-        Role(); Tx((c,t) => {
+        Role(); if(plannedMinutes!=0)ValidateDuration(plannedMinutes); Tx((c,t) => {
             var plate = Scalar(c,t,"SELECT PlateNumber FROM Vehicles WHERE Id=@v",("@v",vehicle)) as string;
             Require(plate != null,"Автомобиль не найден.");
             Require((int)Scalar(c,t,"SELECT COUNT(*) FROM ParkingSessions WITH (UPDLOCK,HOLDLOCK) WHERE Status=N'Активна' AND (VehicleId=@v OR SpotId=@s)",("@v",vehicle),("@s",spot))! == 0,"Автомобиль или место уже участвует в активной сессии.");
             var status=Scalar(c,t,"SELECT Status FROM ParkingSpots WITH (UPDLOCK,HOLDLOCK) WHERE Id=@s",("@s",spot)) as string;
             Require(status=="Свободно" || (status=="Зарезервировано" &&
                 (int)Scalar(c,t,"SELECT COUNT(*) FROM BookingRequests WHERE SpotId=@s AND PlateNumber=@p AND Status=N'Одобрено'",("@s",spot),("@p",plate))!>0),"Место занято или забронировано для другого автомобиля.");
-            Change(c,t,"INSERT INTO ParkingSessions(SpotId,VehicleId,TariffId,UserId,TimeIn,TotalSum,Status) VALUES(@s,@v,@t,@u,GETDATE(),0,N'Активна')",("@s",spot),("@v",vehicle),("@t",tariff),("@u",AppSession.UserId));
+            var request=Scalar(c,t,"SELECT TOP 1 Id FROM BookingRequests WHERE SpotId=@s AND PlateNumber=@p AND Status IN(N'Одобрено',N'Ожидает') ORDER BY CASE WHEN Status=N'Одобрено' THEN 0 ELSE 1 END,Id DESC",("@s",spot),("@p",plate));
+            int? guest=null; int duration=plannedMinutes==0?120:plannedMinutes;
+            if(request is int requestId){guest=Scalar(c,t,"SELECT GuestUserId FROM BookingRequests WHERE Id=@id",("@id",requestId)) as int?;if(plannedMinutes==0)duration=(int)Scalar(c,t,"SELECT PlannedMinutes FROM BookingRequests WHERE Id=@id",("@id",requestId))!;}
+            Change(c,t,"INSERT INTO ParkingSessions(SpotId,VehicleId,TariffId,UserId,TimeIn,TotalSum,Status,GuestUserId,ExpectedEnd) VALUES(@s,@v,@t,@u,GETDATE(),0,N'Активна',@g,DATEADD(minute,@m,GETDATE()))",("@s",spot),("@v",vehicle),("@t",tariff),("@u",AppSession.UserId),("@g",guest),("@m",duration));
             Change(c,t,"UPDATE ParkingSpots SET Status=N'Занято' WHERE Id=@s",("@s",spot));
             Change(c,t,"UPDATE BookingRequests SET Status=N'Выполнено' WHERE SpotId=@s AND PlateNumber=@p AND Status IN(N'Одобрено',N'Ожидает')",("@s",spot),("@p",plate));
             Change(c,t,"UPDATE BookingRequests SET Status=N'Отклонено' WHERE SpotId=@s AND Status=N'Ожидает'",("@s",spot)); Audit(c,t,"Заезд оформлен",$"Авто {plate}; место #{spot}"); return 0;

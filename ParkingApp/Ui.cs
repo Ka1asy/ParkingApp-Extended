@@ -31,6 +31,11 @@ internal static class Ui
         return c;
     }
     public static int Selected(ComboBox c) => c.SelectedValue is int id ? id : throw new InvalidOperationException("Выберите значение из списка.");
+    public static List<ParkingData.Choice> Durations(bool useBooking)
+    {
+        var list=new List<ParkingData.Choice>();if(useBooking)list.Add(new(0,"По брони / 2 ч по умолчанию"));
+        foreach(var m in new[]{15,30,60,120,180,240,360,480,720,1440})list.Add(new(m,m<60?$"{m} мин":$"{m/60} ч"));return list;
+    }
     public static int Integer(string s) => int.TryParse(s,out var value) ? value : throw new ArgumentException("Введите целое число.");
     public static decimal Money(string s) => decimal.TryParse(s,out var value) ? value : throw new ArgumentException("Введите число в формате текущей системы.");
     public static int Id(object sender) => sender is Button {Tag:int id} ? id : throw new InvalidOperationException("Не удалось определить запись.");

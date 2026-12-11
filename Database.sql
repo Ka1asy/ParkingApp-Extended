@@ -40,6 +40,7 @@ CREATE TABLE ParkingSessions (
     Id int IDENTITY PRIMARY KEY, SpotId int NOT NULL REFERENCES ParkingSpots(Id),
     VehicleId int NOT NULL REFERENCES Vehicles(Id), TariffId int NOT NULL REFERENCES Tariffs(Id),
     UserId int NOT NULL REFERENCES Users(Id), TimeIn datetime NOT NULL, TimeOut datetime NULL,
+    GuestUserId int NULL REFERENCES Users(Id), ExpectedEnd datetime2 NULL,
     TotalSum decimal(10,2) NOT NULL DEFAULT 0 CHECK(TotalSum>=0),
     Status nvarchar(20) NOT NULL DEFAULT N'Активна' CHECK(Status IN(N'Активна',N'Закрыта')),
     CHECK(TimeOut IS NULL OR TimeOut>=TimeIn));
@@ -52,10 +53,12 @@ CREATE TABLE Payments (
 CREATE TABLE BookingRequests (
     Id int IDENTITY PRIMARY KEY, SpotId int NOT NULL REFERENCES ParkingSpots(Id),
     PlateNumber nvarchar(20) NOT NULL, Phone nvarchar(20) NOT NULL,
-    RequestDate datetime NOT NULL DEFAULT GETDATE(),
+    RequestDate datetime NOT NULL DEFAULT GETDATE(), GuestUserId int NULL REFERENCES Users(Id),
+    PlannedMinutes int NOT NULL DEFAULT 120 CHECK(PlannedMinutes BETWEEN 15 AND 1440),
     Status nvarchar(20) NOT NULL DEFAULT N'Ожидает' CHECK(Status IN(N'Ожидает',N'Одобрено',N'Отклонено',N'Отменено',N'Выполнено')));
 CREATE UNIQUE INDEX UX_Request_PendingSpot ON BookingRequests(SpotId) WHERE Status=N'Ожидает';
 CREATE UNIQUE INDEX UX_Request_PendingPlate ON BookingRequests(PlateNumber) WHERE Status=N'Ожидает';
+CREATE TABLE SessionNotifications(SessionId int NOT NULL REFERENCES ParkingSessions(Id), UserId int NOT NULL REFERENCES Users(Id), Kind nvarchar(10) NOT NULL CHECK(Kind IN(N'due',N'closed')), EventTime datetime2 NOT NULL, ReadAt datetime2 NULL, PRIMARY KEY(SessionId,UserId,Kind));
 INSERT Roles(Id,Name) VALUES (1,N'Администратор'),(2,N'Оператор'),(3,N'Гость');
 INSERT Tariffs(Name,HourPrice,DayPrice,GraceMinutes) VALUES
     (N'Дневной стандарт',100,800,15),(N'Ночной стандарт',150,1000,0),(N'VIP тариф',250,1500,30);

@@ -16,7 +16,7 @@
   <SolidColorBrush x:Key="FreeInk" Color="#167451"/>
   <Style x:Key="BodyText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource InkBrush}"/></Style>
   <Style TargetType="Window">
-   <Setter Property="Icon" Value="pack://application:,,,/Assets/ParkingApp.ico"/>
+   <Setter Property="Icon" Value="pack://application:,,,/ParkingApp;component/Assets/ParkingApp.ico"/>
    <Setter Property="FontFamily" Value="Segoe UI"/>
    <Setter Property="FontSize" Value="14"/>
    <Setter Property="Background" Value="{DynamicResource CanvasBrush}"/>

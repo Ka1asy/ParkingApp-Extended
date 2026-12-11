@@ -2,22 +2,26 @@
  <ScrollViewer Background="{DynamicResource CanvasBrush}" VerticalScrollBarVisibility="Auto"><StackPanel Margin="18,20">
  <TextBlock Text="Панель управления" Style="{StaticResource Heading}"/>
  <TextBlock Text="Администратор • Финансовая сводка" Style="{StaticResource Caption}" Margin="0,6,0,12"/>
- <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
+ <UniformGrid x:Name="ActionsGrid" Columns="1" Margin="-6,0,-6,8">
+ <Border Style="{StaticResource Card}" Margin="6"><StackPanel>
   <TextBlock Foreground="{DynamicResource InkBrush}" Text="Управление аккаунтами" FontWeight="Bold" FontSize="17"/>
   <TextBlock Text="Создание операторов и сброс их паролей" Style="{StaticResource Caption}" Margin="0,5,0,10"/>
   <Button Content="Учётные записи операторов" Click="BtnAccounts_Click"/>
  </StackPanel></Border>
- <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
+ <Border Style="{StaticResource Card}" Margin="6"><StackPanel>
   <TextBlock Foreground="{DynamicResource InkBrush}" Text="Аналитика и обслуживание" FontWeight="Bold" FontSize="17" Margin="0,0,0,8"/>
   <Button Content="Статистика и экспорт Excel" Click="BtnReports_Click" Margin="0,0,0,6"/>
   <Button Content="Журнал действий" Click="BtnAudit_Click" Style="{StaticResource Secondary}" Margin="0,0,0,6"/>
   <Button Content="Резервные копии и восстановление" Click="BtnBackup_Click" Style="{StaticResource Secondary}"/>
  </StackPanel></Border>
- <Border Background="#1764ED" CornerRadius="22" Padding="22"><StackPanel>
+ </UniformGrid>
+ <UniformGrid x:Name="SummaryGrid" Columns="1" Margin="-6,0,-6,0">
+ <Border Background="#1764ED" CornerRadius="22" Padding="22" Margin="6"><StackPanel>
  <TextBlock Text="Общая выручка" Foreground="#DCEAFF" FontSize="15"/>
  <TextBlock x:Name="TxtTotalRevenue" Text="—" Foreground="White" FontSize="26" FontWeight="Bold" TextWrapping="Wrap" Margin="0,12,0,10"/>
  </StackPanel></Border>
- <Border Style="{StaticResource Card}" Margin="0,16,0,0"><StackPanel><TextBlock Foreground="{DynamicResource InkBrush}" Text="Загрузка парковки" FontWeight="Bold" FontSize="17"/><TextBlock Foreground="{DynamicResource InkBrush}" x:Name="TxtSummary" Margin="0,10,0,0" LineHeight="27" TextWrapping="Wrap"/></StackPanel></Border>
+ <Border Style="{StaticResource Card}" Margin="6"><StackPanel><TextBlock Foreground="{DynamicResource InkBrush}" Text="Загрузка парковки" FontWeight="Bold" FontSize="17"/><TextBlock Foreground="{DynamicResource InkBrush}" x:Name="TxtSummary" Margin="0,10,0,0" LineHeight="27" TextWrapping="Wrap"/></StackPanel></Border>
+ </UniformGrid>
  <TextBlock Text="Последние платежи" Style="{StaticResource Heading}" FontSize="20" Margin="0,18,0,8"/>
  <ItemsControl x:Name="PaymentList"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}" Margin="0,0,0,8"><TextBlock Foreground="{DynamicResource InkBrush}" Text="{Binding}" TextWrapping="Wrap"/></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
  </StackPanel></ScrollViewer>

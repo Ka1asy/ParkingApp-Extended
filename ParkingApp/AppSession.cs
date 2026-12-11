@@ -25,7 +25,7 @@ public static class AppSession
     {
         if(!CanSwitchDatabase||!ValidDatabase(database))throw new InvalidOperationException("Нельзя переключить текущую базу.");
         var cs=new SqlConnectionStringBuilder(LocalConnection){InitialCatalog=database};
-        using(var c=new SqlConnection(cs.ConnectionString)){c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE name IN (N'Users',N'AuditLog',N'ParkingSpots')",c);if((int)cmd.ExecuteScalar()! !=3)throw new InvalidOperationException("База не содержит требуемую схему ParkingApp.");}
+        using(var c=new SqlConnection(cs.ConnectionString)){c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE name IN (N'Users',N'AuditLog',N'ParkingSpots')",c);if((int)cmd.ExecuteScalar()! !=3)throw new InvalidOperationException("База не содержит требуемую схему ParkingApp.");using var script=typeof(AppSession).Assembly.GetManifestResourceStream("ParkingApp.Migration_v5.sql")??throw new InvalidOperationException("Не найден скрипт обновления.");using var reader=new StreamReader(script);cmd.CommandText=reader.ReadToEnd();cmd.CommandTimeout=120;cmd.ExecuteNonQuery();}
         Directory.CreateDirectory(Path.GetDirectoryName(DatabaseSetting)!);File.WriteAllText(DatabaseSetting,database);
         ConnectionString=cs.ConnectionString;Clear();
     }

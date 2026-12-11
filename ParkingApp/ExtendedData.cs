@@ -7,7 +7,7 @@ namespace ParkingApp;
 internal static partial class ParkingData
 {
     public record OperatorAccount(int Id,string Label,bool Blocked);
-    public record LiveSession(int Id,string Plate,string Spot,DateTime Started,decimal Hour,decimal Day,int Grace,int Discount)
+    public record LiveSession(int Id,string Plate,string Spot,DateTime Started,decimal Hour,decimal Day,int Grace,int Discount,DateTime? ExpectedEnd)
     {
         public decimal Price(DateTime now)=>CalculatePrice(now<Started?TimeSpan.Zero:now-Started,Hour,Day,Grace,Discount);
     }
@@ -44,8 +44,8 @@ internal static partial class ParkingData
     }
     public static List<LiveSession> LiveSessions()
     {
-        Role(); return Read(@"SELECT s.Id,v.PlateNumber,p.Number,s.TimeIn,t.HourPrice,t.DayPrice,t.GraceMinutes,c.Discount FROM ParkingSessions s JOIN Vehicles v ON v.Id=s.VehicleId JOIN Clients c ON c.Id=v.ClientId JOIN ParkingSpots p ON p.Id=s.SpotId JOIN Tariffs t ON t.Id=s.TariffId WHERE s.Status=N'Активна' ORDER BY s.TimeIn")
-            .Rows.Cast<DataRow>().Select(r=>new LiveSession((int)r[0],(string)r[1],(string)r[2],(DateTime)r[3],(decimal)r[4],(decimal)r[5],(int)r[6],(int)r[7])).ToList();
+        Role(); return Read(@"SELECT s.Id,v.PlateNumber,p.Number,s.TimeIn,t.HourPrice,t.DayPrice,t.GraceMinutes,c.Discount,s.ExpectedEnd FROM ParkingSessions s JOIN Vehicles v ON v.Id=s.VehicleId JOIN Clients c ON c.Id=v.ClientId JOIN ParkingSpots p ON p.Id=s.SpotId JOIN Tariffs t ON t.Id=s.TariffId WHERE s.Status=N'Активна' ORDER BY s.TimeIn")
+            .Rows.Cast<DataRow>().Select(r=>new LiveSession((int)r[0],(string)r[1],(string)r[2],(DateTime)r[3],(decimal)r[4],(decimal)r[5],(int)r[6],(int)r[7],r.IsNull(8)?null:(DateTime)r[8])).ToList();
     }
     public static List<ReportRow> Report(string period)
     {
@@ -118,6 +118,8 @@ internal static partial class ParkingData
             // A copy from an earlier ParkingApp release may be upgraded safely in the newly restored database.
             using var stream=typeof(ParkingData).Assembly.GetManifestResourceStream("ParkingApp.Migration_Extended.sql")??throw new InvalidOperationException("Не найден скрипт обновления базы.");
             using var reader=new StreamReader(stream);cmd.CommandText=reader.ReadToEnd();cmd.CommandTimeout=120;cmd.ExecuteNonQuery();
+            using var v5=typeof(ParkingData).Assembly.GetManifestResourceStream("ParkingApp.Migration_v5.sql")??throw new InvalidOperationException("Не найден скрипт v5.");
+            using var v5reader=new StreamReader(v5);cmd.CommandText=v5reader.ReadToEnd();cmd.ExecuteNonQuery();
         }
         Tx((db,t)=>{Audit(db,t,"Копия восстановлена",name);return 0;});return name;
     }
