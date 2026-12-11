@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Version>6.0.0</Version><DefineConstants>$(DefineConstants);CLOUD_SERVER</DefineConstants></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <Compile Include="../ParkingApp/ParkingData.cs" Link="ParkingData.cs" />
+    <Compile Include="../ParkingApp/ExtendedData.cs" Link="ExtendedData.cs" />
+    <Compile Include="../ParkingApp/SessionAlerts.cs" Link="SessionAlerts.cs" />
+    <Compile Include="../ParkingApp/EmailRecovery.cs" Link="EmailRecovery.cs" />
+    <Compile Include="../ParkingApp/Wire.cs" Link="Wire.cs" />
+    <Compile Include="../ParkingApp/Queries.cs" Link="Queries.cs" />
+    <Compile Include="../ParkingApp/Authentication.cs" Link="Authentication.cs" />
+    <Compile Include="../ParkingApp/ParkingClock.cs" Link="ParkingClock.cs" />
+  </ItemGroup>
+</Project>

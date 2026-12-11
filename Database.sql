@@ -18,7 +18,10 @@ CREATE TABLE Users (
     Id int IDENTITY PRIMARY KEY, Login nvarchar(50) NOT NULL UNIQUE,
     PasswordHash nvarchar(255) NOT NULL, FullName nvarchar(150) NOT NULL,
     RecoveryHash nvarchar(255) NULL, IsBlocked bit NOT NULL DEFAULT 0,
+    Email nvarchar(254) NULL, EmailVerified bit NOT NULL DEFAULT 0,
     RoleId int NOT NULL REFERENCES Roles(Id));
+CREATE TABLE EmailCodes(Id bigint IDENTITY PRIMARY KEY,UserId int NOT NULL REFERENCES Users(Id),Purpose nvarchar(10) NOT NULL CHECK(Purpose IN(N'verify',N'reset')),Email nvarchar(254) NOT NULL,CodeHash nvarchar(255) NOT NULL,RequestedAt datetime2 NOT NULL DEFAULT SYSDATETIME(),ExpiresAt datetime2 NOT NULL,AttemptsRemaining int NOT NULL DEFAULT 5 CHECK(AttemptsRemaining BETWEEN 0 AND 5),UsedAt datetime2 NULL);
+CREATE INDEX IX_EmailCodes_UserPurpose ON EmailCodes(UserId,Purpose,RequestedAt DESC,Id DESC);
 CREATE TABLE AuditLog (
     Id bigint IDENTITY PRIMARY KEY, OccurredAt datetime2 NOT NULL DEFAULT SYSDATETIME(),
     UserId int NULL REFERENCES Users(Id), Actor nvarchar(150) NOT NULL,

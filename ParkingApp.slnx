@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="ParkingApp/ParkingApp.csproj" />
   <Project Path="ParkingApp.Checks/ParkingApp.Checks.csproj" />
+  <Project Path="ParkingApp.Server/ParkingApp.Server.csproj" />
 </Solution>

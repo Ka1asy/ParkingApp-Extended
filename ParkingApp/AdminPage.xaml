@@ -13,6 +13,7 @@
   <Button Content="Статистика и экспорт Excel" Click="BtnReports_Click" Margin="0,0,0,6"/>
   <Button Content="Журнал действий" Click="BtnAudit_Click" Style="{StaticResource Secondary}" Margin="0,0,0,6"/>
   <Button Content="Резервные копии и восстановление" Click="BtnBackup_Click" Style="{StaticResource Secondary}"/>
+  <Button Content="Настройка Gmail" Click="BtnGmail_Click" Style="{StaticResource Secondary}" Margin="0,6,0,0"/>
  </StackPanel></Border>
  </UniformGrid>
  <UniformGrid x:Name="SummaryGrid" Columns="1" Margin="-6,0,-6,0">

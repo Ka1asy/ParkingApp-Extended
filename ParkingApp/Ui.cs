@@ -22,6 +22,11 @@ internal static class Ui
         if(style!=null) b.Style=(Style)Application.Current.FindResource(style);
         b.Click+=(_,_)=>Run(action); return b;
     }
+    public static Button AsyncButton(string title,Func<Task> action,string? style=null)
+    {
+        var button=new Button {Content=title,Margin=new Thickness(0,5,0,0)};if(style!=null)button.Style=(Style)Application.Current.FindResource(style);
+        button.Click+=async(_,_)=>{button.IsEnabled=false;try{await action();}catch(Exception ex){Alert(ex.Message,"Ошибка","!","#B42335",false);}finally{button.IsEnabled=true;}};return button;
+    }
     public static TextBlock Heading(string title) => new() {Text=title, Style=(Style)Application.Current.FindResource("Heading"), Margin=new Thickness(0,0,0,8),TextWrapping=TextWrapping.Wrap};
     public static Border Card(UIElement content) => new() { Style=(Style)Application.Current.FindResource("Card"), Child=content, Margin=new Thickness(0,0,0,12) };
     public static ComboBox Combo(IEnumerable<ParkingData.Choice> rows,int? selected=null)
@@ -110,14 +115,14 @@ internal static class Ui
     }
     public static void Payment(int session,Action refresh)
     {
-        var quote=ParkingData.Quote(session);
+        var quote=ParkingClient.Quote(session);
         Form("Оформление выезда",(p,w)=>{
             var d=quote.Out-quote.In;
             p.Children.Add(new TextBlock { Style=(Style)Application.Current.FindResource("BodyText"),Text=$"{quote.Plate}\nЗаезд: {quote.In:g}\nВыезд: {quote.Out:g}\nВремя: {(int)d.TotalHours} ч {d.Minutes} мин\nТариф: {quote.Tariff}\nСкидка: {quote.Discount}%",TextWrapping=TextWrapping.Wrap,FontSize=16,LineHeight=28});
             p.Children.Add(Heading($"К оплате: {quote.Amount:N2} ₽"));
             p.Children.Add(Label("Способ оплаты"));
             var method=new ComboBox {ItemsSource=new[]{"Наличные","Карта"},SelectedIndex=0,Height=44};p.Children.Add(method);
-            p.Children.Add(Button("Подтвердить оплату и выезд",()=>{ParkingData.Complete(quote,(string)method.SelectedItem);w.Close();refresh();ExtendedUi.ShowReceipt(session);}));
+            p.Children.Add(Button("Подтвердить оплату и выезд",()=>{ParkingClient.Complete(quote,(string)method.SelectedItem);w.Close();refresh();ExtendedUi.ShowReceipt(session);}));
             p.Children.Add(Button("Отмена",()=>w.Close(),"Secondary"));
         });
     }
@@ -125,12 +130,12 @@ internal static class Ui
     {
         Form($"Сессия №{detail.Id}",(p,w)=>{
             void Render(){
-                var d=ParkingData.SessionDetails(detail.Id);p.Children.Clear();
+                var d=ParkingClient.SessionDetails(detail.Id);p.Children.Clear();
                 p.Children.Add(Heading($"{d.Plate} · {d.Spot}"));
                 var status=new TextBlock{Text=d.IsActive?"Активная сессия":"Сессия завершена",FontWeight=FontWeights.Bold,FontSize=16,Margin=new Thickness(0,0,0,10),TextWrapping=TextWrapping.Wrap};status.SetResourceReference(TextBlock.ForegroundProperty,d.IsActive?"SecondaryInk":"FreeInk");p.Children.Add(status);
                 var info=new StackPanel();info.Children.Add(Label("Тариф: "+d.Tariff));info.Children.Add(Label($"Заезд: {d.Started:g}"));info.Children.Add(Label($"Плановый выезд: {d.ExpectedEnd?.ToString("g")??"Не указан"}"));
                 if(d.Finished is DateTime finished)info.Children.Add(Label($"Фактический выезд: {finished:g}"));
-                else if(d.ExpectedEnd is DateTime end)info.Children.Add(Label(end<=DateTime.Now?"Плановое время истекло":$"До окончания: {Math.Ceiling((end-DateTime.Now).TotalMinutes):0} мин"));
+                else if(d.ExpectedEnd is DateTime end)info.Children.Add(Label(end<=ParkingClock.Now?"Плановое время истекло":$"До окончания: {Math.Ceiling((end-ParkingClock.Now).TotalMinutes):0} мин"));
                 p.Children.Add(Card(info));p.Children.Add(Heading($"{(d.IsActive?"Текущая стоимость":"Оплачено")}: {d.Amount:N2} ₽"));
                 if(AppSession.RoleId is 1 or 2){
                     if(d.IsActive)p.Children.Add(Button("Оформить выезд и оплату",()=>{w.Close();Payment(d.Id,refresh);}));

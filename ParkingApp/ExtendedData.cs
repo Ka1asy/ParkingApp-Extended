@@ -22,7 +22,7 @@ internal static partial class ParkingData
     }
     static void Audit(SqlConnection c,SqlTransaction t,string action,string details)
     {
-        Change(c,t,"INSERT INTO AuditLog(UserId,Actor,Action,Details) SELECT u.Id,LEFT(COALESCE(u.FullName+N' ('+u.Login+N')',N'Без входа'),150),@a,@d FROM (SELECT 1 AS X) AS x LEFT JOIN Users u ON u.Id=@id",("@id",AppSession.UserId),("@a",action),("@d",details.Length>500?details[..500]:details));
+        Change(c,t,"INSERT INTO AuditLog(UserId,Actor,Action,Details,OccurredAt) SELECT u.Id,LEFT(COALESCE(u.FullName+N' ('+u.Login+N')',N'Без входа'),150),@a,@d,SYSDATETIME() FROM (SELECT 1 AS X) AS x LEFT JOIN Users u ON u.Id=@id",("@id",AppSession.UserId),("@a",action),("@d",details.Length>500?details[..500]:details));
     }
     public static void RecordLogin()=>Tx((c,t)=>{Audit(c,t,"Вход в систему","");return 0;});
     public static List<OperatorAccount> OperatorAccounts()
@@ -49,7 +49,7 @@ internal static partial class ParkingData
     }
     public static List<ReportRow> Report(string period)
     {
-        Role(true);var today=DateTime.Today;
+        Role(true);var today=ParkingClock.Today;
         var first=period switch {"day"=>today.AddDays(-13),"month"=>new DateTime(today.Year,today.Month,1).AddMonths(-11),"year"=>new DateTime(today.Year-4,1,1),_=>throw new ArgumentException("Неизвестный период")};
         DateTime Bucket(DateTime d)=>period switch {"day"=>d.Date,"month"=>new DateTime(d.Year,d.Month,1),_=>new DateTime(d.Year,1,1)};
         DateTime Next(DateTime d)=>period switch {"day"=>d.AddDays(1),"month"=>d.AddMonths(1),_=>d.AddYears(1)};
@@ -103,7 +103,7 @@ internal static partial class ParkingData
         var data=files.Rows.Cast<DataRow>().SingleOrDefault(r=>Convert.ToString(r["Type"])=="D");
         var log=files.Rows.Cast<DataRow>().SingleOrDefault(r=>Convert.ToString(r["Type"])=="L");
         Require(data!=null&&log!=null,"Неподдерживаемая структура файла базы.");
-        var name=(isTest?"ParkingApp_Check_Restored_":"ParkingApp_Restored_")+DateTime.Now.ToString("yyyyMMdd_HHmmss")+"_"+Guid.NewGuid().ToString("N")[..8];
+        var name=(isTest?"ParkingApp_Check_Restored_":"ParkingApp_Restored_")+ParkingClock.Now.ToString("yyyyMMdd_HHmmss")+"_"+Guid.NewGuid().ToString("N")[..8];
         string folder;
         using(var q=Command(c,null,"SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultDataPath'))"))folder=Convert.ToString(q.ExecuteScalar())??"";
         Require(!string.IsNullOrWhiteSpace(folder),"SQL Server не сообщил папку базы данных.");
@@ -120,6 +120,8 @@ internal static partial class ParkingData
             using var reader=new StreamReader(stream);cmd.CommandText=reader.ReadToEnd();cmd.CommandTimeout=120;cmd.ExecuteNonQuery();
             using var v5=typeof(ParkingData).Assembly.GetManifestResourceStream("ParkingApp.Migration_v5.sql")??throw new InvalidOperationException("Не найден скрипт v5.");
             using var v5reader=new StreamReader(v5);cmd.CommandText=v5reader.ReadToEnd();cmd.ExecuteNonQuery();
+            using var emailMigration=typeof(ParkingData).Assembly.GetManifestResourceStream("ParkingApp.Migration_Email.sql")??throw new InvalidOperationException("Не найден скрипт обновления почты.");
+            using var emailReader=new StreamReader(emailMigration);cmd.CommandText=emailReader.ReadToEnd();cmd.ExecuteNonQuery();
         }
         Tx((db,t)=>{Audit(db,t,"Копия восстановлена",name);return 0;});return name;
     }

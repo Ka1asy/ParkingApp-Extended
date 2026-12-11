@@ -13,7 +13,7 @@ public partial class SpotsPage:Page
         Ui.Run(LoadData);ShowMap(true);
     }
     private void LoadData(){
-        var rows=ParkingData.Read("SELECT Id,Number,SpotType,Status,Zone FROM ParkingSpots ORDER BY Number");
+        var rows=ParkingClient.Spots();
         var list=rows.Rows.Cast<DataRow>().Select(r=>{
             string s=(string)r["Status"];bool staff=AppSession.RoleId is 1 or 2;
             return new SpotItem((int)r["Id"],(string)r["Number"],(string)r["SpotType"],s,Convert.ToString(r["Zone"])??"",
@@ -56,22 +56,22 @@ public partial class SpotsPage:Page
     void RequestSpot(int id){new BookingWindow(id).ShowDialog();LoadData();}
     private void BtnFreeSpot_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>FreeSpot(Ui.Id(sender)));
     void FreeSpot(int id){
-        var table=ParkingData.Read("SELECT Status FROM ParkingSpots WHERE Id=@id",("@id",id));
+        var table=ParkingClient.SpotStatus(id);
         if(table.Rows.Count==0)return;
-        if((string)table.Rows[0]["Status"]=="Зарезервировано"){if(Ui.Confirm("Отменить бронирование?")){ParkingData.CancelReservation(id);LoadData();}return;}
-        var active=ParkingData.Read("SELECT Id FROM ParkingSessions WHERE SpotId=@id AND Status=N'Активна'",("@id",id));
+        if((string)table.Rows[0]["Status"]=="Зарезервировано"){if(Ui.Confirm("Отменить бронирование?")){ParkingClient.CancelReservation(id);LoadData();}return;}
+        var active=ParkingClient.SpotActive(id);
         if(active.Rows.Count!=1)throw new InvalidOperationException("Для места нет единственной активной сессии. Проверьте данные.");
         Ui.Payment((int)active.Rows[0]["Id"],LoadData);
     }
     private void BtnDeleteSpot_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>DeleteSpot(Ui.Id(sender)));
-    void DeleteSpot(int id){if(Ui.Confirm("Удалить свободное место?")){ParkingData.DeleteSpot(id);LoadData();}}
+    void DeleteSpot(int id){if(Ui.Confirm("Удалить свободное место?")){ParkingClient.DeleteSpot(id);LoadData();}}
     private void BtnAdd_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>Edit(null));
     private void BtnEdit_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>Edit(Ui.Id(sender)));
     void Edit(int? id){
-        DataRowView? row=id.HasValue?ParkingData.Read("SELECT Number,SpotType,Zone FROM ParkingSpots WHERE Id=@id",("@id",id)).DefaultView.Cast<DataRowView>().FirstOrDefault():null;
+        DataRowView? row=id.HasValue?ParkingClient.SpotEdit(id).DefaultView.Cast<DataRowView>().FirstOrDefault():null;
         Ui.Form(id.HasValue?"Изменить место":"Добавить место",(p,w)=>{
             var num=Ui.Field(p,"Номер",Ui.Text(row,"Number"));var type=Ui.Field(p,"Тип",Ui.Text(row,"SpotType"));var zone=Ui.Field(p,"Зона",Ui.Text(row,"Zone"));
-            p.Children.Add(Ui.Button("Сохранить",()=>{ParkingData.SaveSpot(id,num.Text,type.Text,zone.Text);w.Close();LoadData();}));
+            p.Children.Add(Ui.Button("Сохранить",()=>{ParkingClient.SaveSpot(id,num.Text,type.Text,zone.Text);w.Close();LoadData();}));
         });
     }
 }

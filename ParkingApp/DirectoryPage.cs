@@ -30,9 +30,9 @@ public sealed class DirectoryPage : Page
         if(AppSession.RoleId is not (1 or 2))return;
         content.Children.Clear(); string term="%"+search.Text.Trim()+"%";
         var tables=section.SelectedIndex switch {
-            0=>ParkingData.Read("SELECT Id,FullName,Phone,Discount FROM Clients WHERE FullName LIKE @q OR Phone LIKE @q ORDER BY FullName",("@q",term)),
-            1=>ParkingData.Read("SELECT v.Id,v.ClientId,v.PlateNumber,v.Brand,v.Model,c.FullName FROM Vehicles v JOIN Clients c ON c.Id=v.ClientId WHERE v.PlateNumber LIKE @q OR c.FullName LIKE @q OR v.Brand LIKE @q OR v.Model LIKE @q ORDER BY v.PlateNumber",("@q",term)),
-            _=>ParkingData.Read("SELECT Id,Name,HourPrice,DayPrice,GraceMinutes FROM Tariffs WHERE Name LIKE @q ORDER BY Name",("@q",term))
+            0=>ParkingClient.DirectoryClients(term),
+            1=>ParkingClient.DirectoryVehicles(term),
+            _=>ParkingClient.DirectoryTariffs(term)
         };
         foreach(DataRowView row in tables.DefaultView)
         {
@@ -56,14 +56,14 @@ public sealed class DirectoryPage : Page
         Ui.Form(id.HasValue?"Редактирование":"Новая запись",(p,w)=>{
             if(index==0){
                 var n=Ui.Field(p,"ФИО",Ui.Text(row,"FullName"));var ph=Ui.Field(p,"Телефон",Ui.Text(row,"Phone"));var d=Ui.Field(p,"Скидка, %",row==null?"0":Ui.Text(row,"Discount"));
-                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingData.SaveClient(id,n.Text,ph.Text,Ui.Integer(d.Text));w.Close();Load();}));
+                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingClient.SaveClient(id,n.Text,ph.Text,Ui.Integer(d.Text));w.Close();Load();}));
             }else if(index==1){
-                p.Children.Add(Ui.Label("Владелец"));var client=Ui.Combo(ParkingData.Clients(),row==null?null:(int)row["ClientId"]);p.Children.Add(client);
+                p.Children.Add(Ui.Label("Владелец"));var client=Ui.Combo(ParkingClient.Clients(),row==null?null:(int)row["ClientId"]);p.Children.Add(client);
                 var number=Ui.Field(p,"Госномер",Ui.Text(row,"PlateNumber"));var brand=Ui.Field(p,"Марка",Ui.Text(row,"Brand"));var model=Ui.Field(p,"Модель",Ui.Text(row,"Model"));
-                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingData.SaveVehicle(id,Ui.Selected(client),number.Text,brand.Text,model.Text);w.Close();Load();}));
+                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingClient.SaveVehicle(id,Ui.Selected(client),number.Text,brand.Text,model.Text);w.Close();Load();}));
             }else{
                 var n=Ui.Field(p,"Название",Ui.Text(row,"Name"));var h=Ui.Field(p,"Цена в час, ₽",Ui.Text(row,"HourPrice"));var d=Ui.Field(p,"Цена в сутки, ₽",Ui.Text(row,"DayPrice"));var g=Ui.Field(p,"Бесплатные минуты",row==null?"0":Ui.Text(row,"GraceMinutes"));
-                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingData.SaveTariff(id,n.Text,Ui.Money(h.Text),Ui.Money(d.Text),Ui.Integer(g.Text));w.Close();Load();}));
+                p.Children.Add(Ui.Button("Сохранить",()=>{ParkingClient.SaveTariff(id,n.Text,Ui.Money(h.Text),Ui.Money(d.Text),Ui.Integer(g.Text));w.Close();Load();}));
             }
         });
     }

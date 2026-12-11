@@ -25,6 +25,8 @@ class Program
         Check(ParkingData.CalculatePrice(TimeSpan.FromHours(25),100,800,0,10)==810,"full day + hour and discount");
         var hash=ParkingData.Hash("local-demo-password");
         Check(ParkingData.Verify("local-demo-password",hash)&&!ParkingData.Verify("wrong",hash),"password verifier");
+        var mailCfg=new GmailMailer.Settings("sender@example.invalid","abcdefghijklmnop");var encrypted=GmailMailer.Protect(mailCfg);
+        Check(GmailMailer.Unprotect(encrypted)==mailCfg&&!System.Text.Encoding.UTF8.GetString(encrypted).Contains(mailCfg.AppPassword),"Gmail secret protected with Windows DPAPI");
         if(args.Length==0)return;
         using(var c=ParkingData.Open()){if(!c.Database.StartsWith("ParkingApp_Check_"))throw new Exception("Only test DB allowed");}
         if(args[0]=="screenshots"){CaptureAll(args[1]);return;}
@@ -47,6 +49,30 @@ class Program
         Reject(()=>ParkingData.RegisterGuest("Другой пользователь","new-guest","demo-pass-123"),"duplicate login rejected");
         Reject(()=>ParkingData.RegisterGuest("Другой пользователь","short-pass","123"),"short password rejected");
         int admin=Id("SELECT Id FROM Users WHERE RoleId=1"),op=Id("SELECT Id FROM Users WHERE RoleId=2"),guest=Id("SELECT Id FROM Users WHERE Login=N'demo-guest'");
+        ParkingData.RegisterGuest("Тест почты","mail-test","mail-pass-123","mail@example.invalid");int mailUser=Id("SELECT Id FROM Users WHERE Login=N'mail-test'");
+        Check(ParkingData.BeginEmailReset("mail-test","mail@example.invalid")==null,"unverified email cannot reset password");
+        Role(3,mailUser);Reject(()=>ParkingData.BeginEmailVerification("wrong","mail@example.invalid"),"email binding requires current password");
+        var verifyCode=ParkingData.BeginEmailVerification("mail-pass-123","mail@example.invalid");Check(verifyCode.Code.Length==8,"eight-digit verification code generated");
+        Reject(()=>ParkingData.BeginEmailVerification("mail-pass-123","mail@example.invalid"),"verification resend rate limited");
+        Reject(()=>ParkingData.ConfirmEmail("mail-pass-123","mail@example.invalid",verifyCode.Code=="00000000"?"11111111":"00000000"),"wrong verification code rejected");
+        Check(Id($"SELECT AttemptsRemaining FROM EmailCodes WHERE Id={verifyCode.Id}")==4,"wrong code decrements persistent attempt count");
+        ParkingData.ConfirmEmail("mail-pass-123","mail@example.invalid",verifyCode.Code);Check(ParkingData.CurrentEmail().Verified,"email verified only after valid code");
+        Reject(()=>ParkingData.ConfirmEmail("mail-pass-123","mail@example.invalid",verifyCode.Code),"verification code cannot be replayed");
+        AppSession.Clear();Check(ParkingData.BeginEmailReset("mail-test","other@example.invalid")==null,"wrong address cannot request email reset");
+        var resetEmail=ParkingData.BeginEmailReset("mail-test","mail@example.invalid")!;Check(resetEmail!=null&&resetEmail.Code.Length==8,"verified email can request reset code");
+        Check(ParkingData.BeginEmailReset("mail-test","mail@example.invalid")==null,"email reset requests rate limited");
+        var storedEmailCode=(string)ParkingData.Read("SELECT CodeHash FROM EmailCodes WHERE Id=@id",("@id",resetEmail!.Id)).Rows[0][0];Check(storedEmailCode!=resetEmail.Code&&ParkingData.Verify(resetEmail.Code,storedEmailCode),"email codes stored as salted hashes");
+        Reject(()=>ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",resetEmail.Code=="00000000"?"11111111":"00000000","mail-new-pass"),"wrong reset code rejected");
+        ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",resetEmail.Code,"mail-new-pass");
+        Check(ParkingData.Verify("mail-new-pass",(string)ParkingData.Read("SELECT PasswordHash FROM Users WHERE Id=@u",("@u",mailUser)).Rows[0][0]),"email reset updates password");
+        Reject(()=>ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",resetEmail.Code,"mail-other-pass"),"email reset is single-use");
+        Execute("UPDATE EmailCodes SET RequestedAt=DATEADD(minute,-2,SYSDATETIME()) WHERE Id=@id",("@id",resetEmail.Id));var expired=ParkingData.BeginEmailReset("mail-test","mail@example.invalid")!;
+        Execute("UPDATE EmailCodes SET ExpiresAt=DATEADD(minute,-1,SYSDATETIME()) WHERE Id=@id",("@id",expired.Id));Reject(()=>ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",expired.Code,"mail-other-pass"),"expired reset code rejected");
+        Execute("UPDATE EmailCodes SET RequestedAt=DATEADD(minute,-2,SYSDATETIME()) WHERE Id=@id",("@id",expired.Id));var limited=ParkingData.BeginEmailReset("mail-test","mail@example.invalid")!;
+        for(int i=0;i<5;i++){try{ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",limited.Code=="00000000"?"11111111":"00000000","mail-other-pass");throw new Exception("Wrong code accepted");}catch(InvalidOperationException){}}
+        Check(Id($"SELECT AttemptsRemaining FROM EmailCodes WHERE Id={limited.Id}")==0,"email code attempt limit enforced");Reject(()=>ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",limited.Code,"mail-other-pass"),"correct code rejected after attempt limit");
+        Execute("UPDATE EmailCodes SET RequestedAt=DATEADD(minute,-2,SYSDATETIME()) WHERE Id=@id",("@id",limited.Id));var undelivered=ParkingData.BeginEmailReset("mail-test","mail@example.invalid")!;ParkingData.EmailDeliveryFailed(undelivered.Id);
+        Reject(()=>ParkingData.ResetPasswordByEmail("mail-test","mail@example.invalid",undelivered.Code,"mail-other-pass"),"undelivered code invalidated");
         Role(1,admin);
         var adminRecovery=ParkingData.IssueRecoveryCode("local-demo-password",true);
         Check(adminRecovery!=null,"existing administrator receives recovery code");
@@ -171,6 +197,7 @@ class Program
             CaptureDialog(()=>ExtendedUi.ShowReceipt(Id("SELECT TOP 1 SessionId FROM Payments ORDER BY Id DESC")),"10-receipt",path);
             CaptureDialog(ExtendedUi.ShowBackups,"11-backups",path);
             CaptureDialog(()=>Ui.ShowSessionDetails(ParkingData.SessionDetails(Id("SELECT TOP 1 Id FROM ParkingSessions WHERE Status=N'Активна'")),()=>{}),"session-opened-from-alert",path);
+            CaptureDialog(()=>EmailUi.ShowReset("demo-guest",_=>{}),"email-recovery",path);
             var notificationOwner=new MainWindow();notificationOwner.Show();notificationOwner.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
             CaptureDialog(()=>((Button)notificationOwner.FindName("BtnNotifications")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),"notification-center",path,"Уведомления");notificationOwner.Close();
             Theme.Apply(true);var login=new LoginWindow();((TextBox)login.FindName("TxtLogin")).Text="example-login";((PasswordBox)login.FindName("TxtPassword")).Password="Example123";

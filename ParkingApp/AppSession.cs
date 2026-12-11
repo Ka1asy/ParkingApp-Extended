@@ -12,7 +12,7 @@ public static class AppSession
     const string LocalConnection=@"Server=(localdb)\MSSQLLocalDB;Database=ParkingDB;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=8;";
     static string DatabaseSetting=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ParkingApp","active-db.txt");
     static bool ValidDatabase(string name)=>name=="ParkingDB"||Regex.IsMatch(name,@"\AParkingApp_Restored_[A-Za-z0-9_]+\z");
-    public static bool CanSwitchDatabase=>string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PARKINGAPP_CONNECTION"));
+    public static bool CanSwitchDatabase=>!CloudApi.Enabled&&string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PARKINGAPP_CONNECTION"));
     public static string ConnectionString=LoadConnection();
     static string LoadConnection()
     {
@@ -25,7 +25,7 @@ public static class AppSession
     {
         if(!CanSwitchDatabase||!ValidDatabase(database))throw new InvalidOperationException("Нельзя переключить текущую базу.");
         var cs=new SqlConnectionStringBuilder(LocalConnection){InitialCatalog=database};
-        using(var c=new SqlConnection(cs.ConnectionString)){c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE name IN (N'Users',N'AuditLog',N'ParkingSpots')",c);if((int)cmd.ExecuteScalar()! !=3)throw new InvalidOperationException("База не содержит требуемую схему ParkingApp.");using var script=typeof(AppSession).Assembly.GetManifestResourceStream("ParkingApp.Migration_v5.sql")??throw new InvalidOperationException("Не найден скрипт обновления.");using var reader=new StreamReader(script);cmd.CommandText=reader.ReadToEnd();cmd.CommandTimeout=120;cmd.ExecuteNonQuery();}
+        using(var c=new SqlConnection(cs.ConnectionString)){c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE name IN (N'Users',N'AuditLog',N'ParkingSpots')",c);if((int)cmd.ExecuteScalar()! !=3)throw new InvalidOperationException("База не содержит требуемую схему ParkingApp.");foreach(var name in new[]{"ParkingApp.Migration_v5.sql","ParkingApp.Migration_Email.sql"}){using var script=typeof(AppSession).Assembly.GetManifestResourceStream(name)??throw new InvalidOperationException("Не найден скрипт обновления.");using var reader=new StreamReader(script);cmd.CommandText=reader.ReadToEnd();cmd.CommandTimeout=120;cmd.ExecuteNonQuery();}}
         Directory.CreateDirectory(Path.GetDirectoryName(DatabaseSetting)!);File.WriteAllText(DatabaseSetting,database);
         ConnectionString=cs.ConnectionString;Clear();
     }

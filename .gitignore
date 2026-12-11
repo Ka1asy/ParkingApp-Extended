@@ -365,3 +365,7 @@ FodyWeavers.xsd
 *.bak
 ParkingApp_*.xlsx
 ParkingApp_Receipt_*.html
+# Private per-environment configuration; never commit live credentials or database snapshots.
+parkingapp-server.json
+parkingapp-mail.json
+parkingapp-cloud.txt

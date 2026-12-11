@@ -17,7 +17,7 @@ namespace ParkingApp
                 try{BackupAutomation.RunPrimary();Shutdown(0);}catch{Shutdown(1);}return;
             }
             Theme.Load();
-            _ = SetCurrentProcessExplicitAppUserModelID("Ka1asy.ParkingApp.Extended.v5");
+            _ = SetCurrentProcessExplicitAppUserModelID("Ka1asy.ParkingApp.Extended.v6");
             LoginWindow login = new LoginWindow();
             login.Show();
         }

@@ -30,7 +30,7 @@ internal static partial class ParkingData
     }
     internal static SqlCommand Command(SqlConnection c, SqlTransaction? t, string sql, params (string Key, object? Value)[] args)
     {
-        var cmd = new SqlCommand(sql, c, t);
+        var cmd = new SqlCommand(ParkingClock.Sql(sql), c, t);
         foreach (var (key, value) in args) cmd.Parameters.AddWithValue(key, value ?? DBNull.Value);
         return cmd;
     }
@@ -97,7 +97,7 @@ internal static partial class ParkingData
         Tx((c,t) => {
             Require((string?)Scalar(c,t,"SELECT Status FROM ParkingSpots WITH (UPDLOCK,HOLDLOCK) WHERE Id=@id",("@id",spot)) == "Свободно", "Место уже недоступно.");
             Require((int)Scalar(c,t,"SELECT COUNT(*) FROM BookingRequests WHERE Status=N'Ожидает' AND (SpotId=@id OR PlateNumber=@p)",("@id",spot),("@p",plate))! == 0, "Активная заявка уже существует.");
-            Change(c,t,"INSERT INTO BookingRequests (SpotId,PlateNumber,Phone,Status,GuestUserId,PlannedMinutes) VALUES (@id,@p,@ph,N'Ожидает',@g,@m)",("@id",spot),("@p",plate),("@ph",phone),("@g",AppSession.UserId),("@m",plannedMinutes)); Audit(c,t,"Заявка на бронь",$"Место #{spot}; авто {plate}; {plannedMinutes} мин"); return 0;
+            Change(c,t,"INSERT INTO BookingRequests (SpotId,PlateNumber,Phone,Status,GuestUserId,PlannedMinutes,RequestDate) VALUES (@id,@p,@ph,N'Ожидает',@g,@m,GETDATE())",("@id",spot),("@p",plate),("@ph",phone),("@g",AppSession.UserId),("@m",plannedMinutes)); Audit(c,t,"Заявка на бронь",$"Место #{spot}; авто {plate}; {plannedMinutes} мин"); return 0;
         });
     }
     public static void ProcessRequest(int id, bool approve)
@@ -186,7 +186,7 @@ internal static partial class ParkingData
         var start=r.GetDateTime(2); var discount=r.GetInt32(7);
         return new Charge(session,r.GetInt32(0),r.GetString(1),start,now,r.GetString(3),discount,CalculatePrice(now-start,r.GetDecimal(4),r.GetDecimal(5),r.GetInt32(6),discount));
     }
-    public static Charge Quote(int id) { Role();using var c=Open();return Quote(c,null,id,DateTime.Now); }
+    public static Charge Quote(int id) { Role();using var c=Open();return Quote(c,null,id,ParkingClock.Now); }
     public static void Complete(Charge quote,string method)
     {
         Role(); Require(method is "Наличные" or "Карта","Выберите способ оплаты.");
@@ -206,21 +206,21 @@ internal static partial class ParkingData
     }
     static string NormalizeRecovery(string code) => new string(code.Where(c=>!char.IsWhiteSpace(c)&&c!='-').ToArray()).ToUpperInvariant();
     static string RecoveryHash(string code) => Hash(NormalizeRecovery(code));
-    static string CreateAccount(string fullName, string login, string password, int role)
+    static string CreateAccount(string fullName, string login, string password, int role,string email="")
     {
         fullName = Required(fullName, 150, "ФИО");
         login = Required(login, 50, "Логин");
-        ValidatePassword(password);
+        ValidatePassword(password);var address=NormalizeEmail(email,true);
         var recovery=NewRecoveryCode();
-        try { Tx((c,t)=>{Change(c,t,"INSERT INTO Users(Login,PasswordHash,FullName,RoleId,RecoveryHash) VALUES(@l,@p,@n,@r,@h)", ("@l",login),("@p",Hash(password)),("@n",fullName),("@r",role),("@h",RecoveryHash(recovery)));Audit(c,t,role==2?"Оператор создан":"Гость зарегистрирован",login);return 0;}); }
+        try { Tx((c,t)=>{Change(c,t,"INSERT INTO Users(Login,PasswordHash,FullName,RoleId,RecoveryHash,Email) VALUES(@l,@p,@n,@r,@h,@e)", ("@l",login),("@p",Hash(password)),("@n",fullName),("@r",role),("@h",RecoveryHash(recovery)),("@e",address));Audit(c,t,role==2?"Оператор создан":"Гость зарегистрирован",login);return 0;}); }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         { throw new InvalidOperationException("Этот логин уже занят.", ex); }
         return recovery;
     }
-    public static string RegisterGuest(string fullName,string login,string password) => CreateAccount(fullName,login,password,3);
-    public static string CreateOperator(string fullName,string login,string password)
+    public static string RegisterGuest(string fullName,string login,string password,string email="") => CreateAccount(fullName,login,password,3,email);
+    public static string CreateOperator(string fullName,string login,string password,string email="")
     {
-        Role(true); return CreateAccount(fullName,login,password,2);
+        Role(true); return CreateAccount(fullName,login,password,2,email);
     }
     public static List<Choice> Operators()
     {
@@ -229,7 +229,7 @@ internal static partial class ParkingData
     public static string ResetOperatorPassword(int id,string password)
     {
         Role(true); ValidatePassword(password); var recovery=NewRecoveryCode();
-        Tx((c,t)=>{Require(Change(c,t,"UPDATE Users SET PasswordHash=@p,RecoveryHash=@r WHERE Id=@id AND RoleId=2",("@p",Hash(password)),("@r",RecoveryHash(recovery)),("@id",id))==1,"Оператор не найден."); Audit(c,t,"Пароль оператора сброшен",$"Аккаунт #{id}"); return 0;});
+        Tx((c,t)=>{Require(Change(c,t,"UPDATE Users SET PasswordHash=@p,RecoveryHash=@r WHERE Id=@id AND RoleId=2",("@p",Hash(password)),("@r",RecoveryHash(recovery)),("@id",id))==1,"Оператор не найден."); InvalidateEmailCodes(c,t,id);Audit(c,t,"Пароль оператора сброшен",$"Аккаунт #{id}"); return 0;});
         return recovery;
     }
     public static string ResetPassword(string login,string code,string password)
@@ -242,6 +242,7 @@ internal static partial class ParkingData
             Require(stored!=null && Verify(code,stored),invalid);
             var next=NewRecoveryCode();
             Require(Change(c,t,"UPDATE Users SET PasswordHash=@p,RecoveryHash=@r WHERE Login=@l AND IsBlocked=0",("@p",Hash(password)),("@r",RecoveryHash(next)),("@l",login))==1,invalid);
+            Change(c,t,"UPDATE EmailCodes SET UsedAt=SYSDATETIME() WHERE UsedAt IS NULL AND UserId IN(SELECT Id FROM Users WHERE Login=@l)",("@l",login));
             Audit(c,t,"Восстановление пароля",login);
             return next;
         });
