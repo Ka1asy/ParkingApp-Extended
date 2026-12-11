@@ -52,6 +52,10 @@ try{
   Check ((Call SessionActive @{} $third.token)) 'updated password works'
   Call Logout @{} $third.token|Out-Null
   Deny SessionActive @{} $third.token 401 'logout revokes token'
+  $env:PARKINGAPP_API_URL=$uri
+  & dotnet (Join-Path $root 'ParkingApp.Checks\bin\Release\net10.0-windows\ParkingApp.Checks.dll') cloud-client
+  if($LASTEXITCODE -ne 0){throw 'Desktop client checks failed'}
+  Remove-Item Env:PARKINGAPP_API_URL
   Write-Host 'Cloud API checks passed.'
 } finally {
   if($server -and !$server.HasExited){Stop-Process -Id $server.Id -Force; $server.WaitForExit(5000)|Out-Null}

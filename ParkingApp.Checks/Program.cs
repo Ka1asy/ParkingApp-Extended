@@ -28,6 +28,15 @@ class Program
         var mailCfg=new GmailMailer.Settings("sender@example.invalid","abcdefghijklmnop");var encrypted=GmailMailer.Protect(mailCfg);
         Check(GmailMailer.Unprotect(encrypted)==mailCfg&&!System.Text.Encoding.UTF8.GetString(encrypted).Contains(mailCfg.AppPassword),"Gmail secret protected with Windows DPAPI");
         if(args.Length==0)return;
+        if(args[0]=="cloud-client"){
+            Check(CloudApi.Enabled,"WPF client in explicit cloud mode");
+            var user=CloudApi.Login("cloud-test","cloud-updated-password");AppSession.UserId=user.Id;AppSession.RoleId=user.Role;AppSession.UserName=user.Name;
+            Check(user.Role==3&&ParkingClient.SessionActive(),"desktop client authenticates through HTTP API");
+            var table=ParkingClient.Spots();Check(table.Rows.Count>0&&table.Columns["Id"]!.DataType==typeof(int)&&table.Columns["Status"]!.DataType==typeof(string),"desktop client rebuilds typed parking table");
+            Reject(()=>ParkingClient.AdminSummary(),"desktop cloud guest cannot obtain admin data");
+            CloudApi.Logout();AppSession.Clear();Check(!ParkingClient.SessionActive(),"desktop client logout revokes access");
+            return;
+        }
         using(var c=ParkingData.Open()){if(!c.Database.StartsWith("ParkingApp_Check_"))throw new Exception("Only test DB allowed");}
         if(args[0]=="screenshots"){CaptureAll(args[1]);return;}
         if(args[0]=="restore-legacy"){
