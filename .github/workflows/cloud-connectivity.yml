@@ -1,0 +1,24 @@
+name: Cloud connectivity check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify public HTTPS and database readiness without credentials
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://parkingapp-ka1asy.runasp.net'
+          $version = Invoke-RestMethod "$base/" -TimeoutSec 30
+          if ($version.application -ne 'ParkingApp' -or $version.version -ne '6.0.0') { throw 'Unexpected server version' }
+          Write-Output 'PASS: public HTTPS and ParkingApp version'
+          $health = Invoke-RestMethod "$base/health" -TimeoutSec 30
+          if ($health.status -ne 'ready') { throw 'Database not ready' }
+          Write-Output 'PASS: cloud database ready'
+          $r = Invoke-WebRequest "$base/api/v1/Spots" -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 30 -SkipHttpErrorCheck
+          if ($r.StatusCode -ne 401) { throw 'Unauthenticated request was not rejected' }
+          Write-Output 'PASS: protected endpoint requires sign-in'

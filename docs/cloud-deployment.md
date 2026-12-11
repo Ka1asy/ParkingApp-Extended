@@ -21,7 +21,7 @@ dotnet publish ParkingApp.Server -c Release -r win-x86 --self-contained false -o
 ```
 
 4. Секреты установите только на сервере: переменная `PARKINGAPP_SERVER_CONNECTION` или приватный файл `../private/parkingapp-server.json` (за пределами web root). Используйте SQL-соединение с шифрованием и проверкой сертификата. Для Gmail задайте `PARKINGAPP_GMAIL_SENDER` и `PARKINGAPP_GMAIL_APP_PASSWORD` в переменных среды или приватном `../private/parkingapp-mail.json`. Эти файлы с настоящими значениями запрещено публиковать в Git, архиве приложения или клиентской папке.
-5. Внешняя проверка: `GET https://<your-host>/` показывает версию; `GET https://<your-host>/health` возвращает `status: ready` при наличии настроенной базы. Все API-запросы требуют HTTPS; HTTP допускается только для изолированных локальных тестов в среде Development.
+5. Внешняя проверка: `GET https://<your-host>/` показывает версию; `GET https://<your-host>/health` возвращает `status: ready` при наличии настроенной базы. Все операции с аккаунтами и данными требуют HTTPS; только безличная проверка `/health` допускается по HTTP, а локальные API-тесты — по loopback в среде Development.
 
 ## Клиент Windows
 
