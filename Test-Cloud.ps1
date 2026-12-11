@@ -12,6 +12,7 @@ try{
   ExecSQL $db ([IO.File]::ReadAllText((Join-Path $root 'Migration_Cloud.sql')))
   ExecSQL $db "INSERT Users(Login,PasswordHash,FullName,RoleId) VALUES(N'cloud-admin',N'cloud-admin-password',N'Test Administrator',1)"
   $env:PARKINGAPP_SERVER_CONNECTION=$base+'Database='+$db+';'
+  $smoke='cloud-smoke-'+[Guid]::NewGuid().ToString('N');$env:PARKINGAPP_SMOKE_LOGIN=$smoke;$env:PARKINGAPP_SMOKE_UNTIL=[DateTimeOffset]::UtcNow.AddMinutes(20).ToString('O')
   $env:ASPNETCORE_ENVIRONMENT='Development'; $env:ASPNETCORE_URLS='http://127.0.0.1:51879'
   $exe=Join-Path $root 'ParkingApp.Server\bin\Release\net10.0\ParkingApp.Server.dll'
   $server=Start-Process -FilePath 'dotnet' -ArgumentList @('"'+$exe+'"') -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $root 'cloud-test.log') -RedirectStandardError (Join-Path $root 'cloud-test.err')
@@ -20,6 +21,14 @@ try{
   Check $ready 'server and isolated database are ready'
   function Call($operation,$body,$token=''){$h=@{};if($token){$h.Authorization='Bearer '+$token};Invoke-RestMethod "$uri/api/v1/$operation" -Method Post -ContentType 'application/json; charset=utf-8' -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes(($body|ConvertTo-Json -Depth 10 -Compress))) -TimeoutSec 15}
   function Deny($operation,$body,$token,$status,$label){try{Call $operation $body $token|Out-Null;throw "FAIL: $label"}catch{if(!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne $status){throw};Write-Host "PASS: $label"}}
+  $sp='temporary-password-9341';Check (Call TemporarySmokeCleanup @{login=$smoke;password=$sp}) 'synthetic cleanup preflight'
+  $null=Call RegisterGuest @{fullName='Temporary Cloud Smoke Test';login=$smoke;password=$sp;email=''}
+  $smokeSession=Call Login @{login=$smoke;password=$sp}
+  Deny TemporarySmokeCleanup @{login='cloud-admin';password=$sp} '' 404 'cleanup cannot target a normal user'
+  Deny TemporarySmokeCleanup @{login=$smoke;password='bad'} '' 403 'cleanup requires synthetic credentials'
+  Check (Call TemporarySmokeCleanup @{login=$smoke;password=$sp}) 'synthetic cleanup succeeds'
+  Deny SessionActive @{} $smokeSession.token 401 'cleanup revokes synthetic session'
+  # reset rate-limiter clock by separating smoke cleanup from login/registration bucket in server
   $recovery=Call RegisterGuest @{fullName='Cloud Guest';login='cloud-test';password='cloud-test-password';email=''}
   Check ($recovery.Length -gt 20) 'registration returns recovery code'
   $first=Call Login @{login='cloud-test';password='cloud-test-password'}

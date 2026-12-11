@@ -10,13 +10,15 @@ var builder=WebApplication.CreateBuilder(args);
 var privateFolder=Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath,"..","private"));
 builder.Configuration.AddJsonFile(Path.Combine(privateFolder,"parkingapp-server.json"),optional:true,reloadOnChange:false);
 builder.Configuration.AddJsonFile(Path.Combine(privateFolder,"parkingapp-mail.json"),optional:true,reloadOnChange:false);
+builder.Configuration.AddJsonFile(Path.Combine(privateFolder,"parkingapp-smoke.json"),optional:true,reloadOnChange:false);
 builder.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=32768);
 builder.Services.AddRateLimiter(o=>{
     o.RejectionStatusCode=429;
     o.AddPolicy("api",ctx=>{
         var op=ctx.Request.RouteValues["operation"]?.ToString()??"";
-        var sensitive=op is "Login" or "RegisterGuest" or "ResetPassword" or "ResetPasswordByEmail" or "BeginEmailReset" or "BeginEmailVerification" or "ConfirmEmail";
-        return RateLimitPartition.GetFixedWindowLimiter((ctx.Connection.RemoteIpAddress?.ToString()??"unknown")+(sensitive?":auth":":api"),_=>new FixedWindowRateLimiterOptions {PermitLimit=sensitive?12:300,Window=TimeSpan.FromMinutes(1),QueueLimit=0});
+        var sensitive=op is "Login" or "RegisterGuest" or "ResetPassword" or "ResetPasswordByEmail" or "BeginEmailReset" or "BeginEmailVerification" or "ConfirmEmail" or "TemporarySmokeCleanup";
+        var group=op=="TemporarySmokeCleanup"?":smoke-cleanup":sensitive?":auth":":api";
+        return RateLimitPartition.GetFixedWindowLimiter((ctx.Connection.RemoteIpAddress?.ToString()??"unknown")+group,_=>new FixedWindowRateLimiterOptions {PermitLimit=sensitive?12:300,Window=TimeSpan.FromMinutes(1),QueueLimit=0});
     });
 });
 builder.Services.AddSingleton<ServerMail>();
@@ -42,6 +44,10 @@ app.MapPost("/api/v1/{operation}",async (HttpContext ctx,string operation,JsonEl
     AppSession.Clear();
     try {
         if(string.IsNullOrWhiteSpace(AppSession.ConnectionString))return Results.Json(new{error="Облачная база ещё не настроена."},statusCode:503);
+        if(operation=="TemporarySmokeCleanup"){
+            var login=Text("login");if(!TemporarySmoke.Enabled(builder.Configuration,login))return Results.NotFound();
+            return Results.Json(TemporarySmoke.Cleanup(login,Text("password")));
+        }
         bool anonymous=operation is "Login" or "RegisterGuest" or "ResetPassword" or "ResetPasswordByEmail" or "BeginEmailReset";
         if(!anonymous&&!CloudSessions.Authenticate(ctx))return Results.Json(new{error="Срок действия сеанса закончился."},statusCode:401);
         if(operation=="Login")return Results.Json(CloudSessions.Login(Text("login"),Text("password")),WireJson.Options);

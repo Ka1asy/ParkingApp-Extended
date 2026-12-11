@@ -1,6 +1,16 @@
 name: Cloud connectivity check
 on:
   workflow_dispatch:
+    inputs:
+      auth_test:
+        description: Verify one temporary synthetic account and clean it up automatically
+        required: false
+        type: boolean
+        default: false
+      smoke_login:
+        description: Exact temporary login configured on the server (no password)
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -22,3 +32,41 @@ jobs:
           $r = Invoke-WebRequest "$base/api/v1/Spots" -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 30 -SkipHttpErrorCheck
           if ($r.StatusCode -ne 401) { throw 'Unauthenticated request was not rejected' }
           Write-Output 'PASS: protected endpoint requires sign-in'
+      - name: Verify two independent authenticated sessions (temporary account)
+        if: ${{ inputs.auth_test }}
+        env:
+          SMOKE_LOGIN: ${{ inputs.smoke_login }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://parkingapp-ka1asy.runasp.net/api/v1/'
+          $login = $env:SMOKE_LOGIN
+          if ($login -notmatch '^cloud-smoke-[0-9a-f]{32}$') { throw 'Invalid temporary test login' }
+          $password = [Guid]::NewGuid().ToString('N') + '!7'
+          function Call($operation,$data,$token='') {
+            $headers = @{}
+            if ($token) { $headers.Authorization = "Bearer $token" }
+            Invoke-RestMethod "$base$operation" -Headers $headers -Method Post -ContentType 'application/json' -Body ($data | ConvertTo-Json -Compress) -TimeoutSec 30
+          }
+          $first = $null; $second = $null
+          # Pre-flight: ensure the narrow cleanup capability is enabled before creating anything.
+          if (!(Call TemporarySmokeCleanup @{login=$login;password=$password})) { throw 'Temporary cleanup capability unavailable' }
+          try {
+            $null = Call RegisterGuest @{fullName='Temporary Cloud Smoke Test';login=$login;password=$password;email=''}
+            $first = Call Login @{login=$login;password=$password}
+            $second = Call Login @{login=$login;password=$password}
+            if ($first.id -ne $second.id -or $first.role -ne 3 -or $second.role -ne 3 -or $first.token -eq $second.token) { throw 'Independent sign-in failed' }
+            if (!(Call SessionActive @{} $first.token) -or !(Call SessionActive @{} $second.token)) { throw 'One session is inactive' }
+            Write-Output 'PASS: two independent HTTPS sessions share one guest account'
+            $denied = Invoke-WebRequest "${base}AdminSummary" -Method Post -Headers @{Authorization="Bearer $($first.token)"} -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+            if ($denied.StatusCode -ne 403) { throw 'Role isolation failed' }
+            Write-Output 'PASS: remote guest cannot read administrative data'
+          } finally {
+            $removed = $false
+            for ($i=0; $i -lt 3 -and !$removed; $i++) {
+              try { $removed = (Call TemporarySmokeCleanup @{login=$login;password=$password}) -eq $true } catch { if ($i -lt 2) { Start-Sleep -Seconds 2 } }
+            }
+            if (!$removed) { throw 'Temporary account cleanup did not complete' }
+            Write-Output 'PASS: synthetic account, its tokens and test audit entries removed atomically'
+          }
+          $password = $null
