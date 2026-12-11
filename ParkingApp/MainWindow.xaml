@@ -21,7 +21,7 @@
    </Grid>
   </Border>
   <Border x:Name="NoticeBanner" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource SecondaryBrush}" Padding="12,8" Margin="12,8,12,0" CornerRadius="12">
-   <DockPanel LastChildFill="True"><Button DockPanel.Dock="Right" Content="Открыть" Click="BtnNotifications_Click" Margin="8,0,0,0"/><TextBlock x:Name="NoticeText" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
+   <DockPanel LastChildFill="True"><Button x:Name="NoticeOpenButton" DockPanel.Dock="Right" Content="К сессии" Click="BtnOpenAlert_Click" Margin="8,0,0,0"/><TextBlock x:Name="NoticeText" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
   </Border>
   <Frame x:Name="MainFrame" Grid.Row="2" Grid.Column="1" NavigationUIVisibility="Hidden"/>
   <Border x:Name="NavigationPanel" Grid.Row="3" Grid.Column="1" Background="{DynamicResource CardBrush}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="8">

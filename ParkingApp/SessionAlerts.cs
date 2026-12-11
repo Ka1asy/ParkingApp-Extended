@@ -9,6 +9,38 @@ internal static partial class ParkingData
         public string Title=>Kind=="due"?"Плановое время парковки истекло":"Парковочная сессия завершена";
         public string Message=>$"Автомобиль {Plate} · место {Spot} · {Time:g}";
     }
+    public record BackupAlert(long AuditId,DateTime Time,string Details,bool Read)
+    {
+        public string Title=>"Автоматическая резервная копия создана";
+        public string Message=>$"{Time:g} · {Details}";
+    }
+    public static List<BackupAlert> BackupAlerts()
+    {
+        Role(true);
+        return Read(@"SELECT TOP(300) a.Id,a.OccurredAt,a.Details,r.ReadAt FROM AuditLog a LEFT JOIN BackupNotificationReads r ON r.AuditId=a.Id AND r.UserId=@u
+            WHERE a.Action=N'Автоматическая резервная копия' ORDER BY CASE WHEN r.ReadAt IS NULL THEN 0 ELSE 1 END,a.OccurredAt DESC,a.Id DESC",("@u",AppSession.UserId))
+            .Rows.Cast<DataRow>().Select(r=>new BackupAlert((long)r[0],(DateTime)r[1],(string)r[2],!r.IsNull(3))).ToList();
+    }
+    public static void ReadBackupAlerts(long? auditId=null)
+    {
+        Role(true);
+        Tx((c,t)=>{Change(c,t,@"INSERT BackupNotificationReads(AuditId,UserId) SELECT a.Id,@u FROM AuditLog a WHERE a.Action=N'Автоматическая резервная копия' AND (@id IS NULL OR a.Id=@id)
+            AND NOT EXISTS(SELECT 1 FROM BackupNotificationReads r WITH(UPDLOCK,HOLDLOCK) WHERE r.AuditId=a.Id AND r.UserId=@u)",("@u",AppSession.UserId),("@id",auditId));return 0;});
+    }
+    public record SessionDetail(int Id,string Plate,string Spot,string Tariff,DateTime Started,DateTime? ExpectedEnd,DateTime? Finished,string Status,decimal Amount)
+    {
+        public bool IsActive=>Status=="Активна";
+    }
+    public static SessionDetail SessionDetails(int sessionId)
+    {
+        Require(SessionActive(),"Войдите в действующий аккаунт.");
+        var rows=Read(@"SELECT s.Id,v.PlateNumber,p.Number,t.Name,s.TimeIn,s.ExpectedEnd,s.TimeOut,s.Status,s.TotalSum,t.HourPrice,t.DayPrice,t.GraceMinutes,c.Discount
+            FROM ParkingSessions s JOIN Vehicles v ON v.Id=s.VehicleId JOIN ParkingSpots p ON p.Id=s.SpotId JOIN Tariffs t ON t.Id=s.TariffId JOIN Clients c ON c.Id=v.ClientId
+            WHERE s.Id=@id AND (@staff=1 OR s.GuestUserId=@u)",("@id",sessionId),("@staff",AppSession.RoleId is 1 or 2),("@u",AppSession.UserId));
+        Require(rows.Rows.Count==1,"Сессия не найдена или недоступна.");var r=rows.Rows[0];var started=(DateTime)r[4];var status=(string)r[7];
+        var amount=status=="Активна"?CalculatePrice(DateTime.Now<started?TimeSpan.Zero:DateTime.Now-started,(decimal)r[9],(decimal)r[10],(int)r[11],(int)r[12]):(decimal)r[8];
+        return new((int)r[0],(string)r[1],(string)r[2],(string)r[3],started,r.IsNull(5)?null:(DateTime)r[5],r.IsNull(6)?null:(DateTime)r[6],status,amount);
+    }
     static void ValidateDuration(int minutes)=>Require(minutes is >=15 and <=1440,"Укажите срок парковки от 15 минут до 24 часов.");
     public static List<SessionAlert> Notifications(bool sync=true)
     {

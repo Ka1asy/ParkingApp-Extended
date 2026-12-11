@@ -59,6 +59,7 @@ CREATE TABLE BookingRequests (
 CREATE UNIQUE INDEX UX_Request_PendingSpot ON BookingRequests(SpotId) WHERE Status=N'Ожидает';
 CREATE UNIQUE INDEX UX_Request_PendingPlate ON BookingRequests(PlateNumber) WHERE Status=N'Ожидает';
 CREATE TABLE SessionNotifications(SessionId int NOT NULL REFERENCES ParkingSessions(Id), UserId int NOT NULL REFERENCES Users(Id), Kind nvarchar(10) NOT NULL CHECK(Kind IN(N'due',N'closed')), EventTime datetime2 NOT NULL, ReadAt datetime2 NULL, PRIMARY KEY(SessionId,UserId,Kind));
+CREATE TABLE BackupNotificationReads(AuditId bigint NOT NULL REFERENCES AuditLog(Id),UserId int NOT NULL REFERENCES Users(Id),ReadAt datetime2 NOT NULL DEFAULT SYSDATETIME(),PRIMARY KEY(AuditId,UserId));
 INSERT Roles(Id,Name) VALUES (1,N'Администратор'),(2,N'Оператор'),(3,N'Гость');
 INSERT Tariffs(Name,HourPrice,DayPrice,GraceMinutes) VALUES
     (N'Дневной стандарт',100,800,15),(N'Ночной стандарт',150,1000,0),(N'VIP тариф',250,1500,30);

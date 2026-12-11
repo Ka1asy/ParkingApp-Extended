@@ -64,7 +64,7 @@ internal static class ExtendedUi
     });
     public static void ShowBackups()=>Ui.Form("Резервные копии",(p,w)=>{
         p.Children.Add(Caption($"Текущая база: {ParkingData.CurrentDatabase}. Восстановление создаёт отдельную базу, не перезаписывая рабочую."));
-        var automatic=new StackPanel();automatic.Children.Add(Ui.Heading("Вечернее копирование"));automatic.Children.Add(Caption("Планировщик Windows: ежедневно в 21:00. Копируется основная локальная ParkingDB даже при закрытом приложении, если пользователь вошёл в Windows."));
+        var automatic=new StackPanel();automatic.Children.Add(Ui.Heading("Вечернее копирование"));automatic.Children.Add(Caption("Планировщик Windows: ежедневно в 21:00. Копируется основная локальная ParkingDB даже при закрытом приложении, если пользователь вошёл в Windows. После проверки новой копии хранятся три последние автоматические копии; ручные копии не удаляются."));
         var last=Caption(BackupAutomation.LastStatus);automatic.Children.Add(last);automatic.Children.Add(Caption("Папка: "+BackupAutomation.Folder));
         automatic.Children.Add(Ui.Button("Создать автоматическую копию сейчас",()=>{if(AppSession.RoleId!=1||!ParkingData.SessionActive())throw new InvalidOperationException("Требуется администратор.");try{BackupAutomation.RunPrimary();Ui.Notify("Резервная копия проверена.");}finally{last.Text=BackupAutomation.LastStatus;}},"Secondary"));p.Children.Add(Ui.Card(automatic));
         p.Children.Add(Ui.Button("Создать резервную копию (.bak)",()=>{

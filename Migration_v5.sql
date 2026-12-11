@@ -10,4 +10,5 @@ IF COL_LENGTH(N'dbo.ParkingSessions',N'ExpectedEnd') IS NULL BEGIN
     EXEC(N'UPDATE dbo.ParkingSessions SET ExpectedEnd=DATEADD(minute,120,TimeIn) WHERE Status=N''Активна''');
 END;
 IF OBJECT_ID(N'dbo.SessionNotifications',N'U') IS NULL CREATE TABLE dbo.SessionNotifications(SessionId int NOT NULL REFERENCES dbo.ParkingSessions(Id),UserId int NOT NULL REFERENCES dbo.Users(Id),Kind nvarchar(10) NOT NULL CHECK(Kind IN(N'due',N'closed')),EventTime datetime2 NOT NULL,ReadAt datetime2 NULL,PRIMARY KEY(SessionId,UserId,Kind));
+IF OBJECT_ID(N'dbo.BackupNotificationReads',N'U') IS NULL CREATE TABLE dbo.BackupNotificationReads(AuditId bigint NOT NULL REFERENCES dbo.AuditLog(Id),UserId int NOT NULL REFERENCES dbo.Users(Id),ReadAt datetime2 NOT NULL DEFAULT SYSDATETIME(),PRIMARY KEY(AuditId,UserId));
 COMMIT;

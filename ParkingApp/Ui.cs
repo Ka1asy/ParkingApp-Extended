@@ -121,4 +121,23 @@ internal static class Ui
             p.Children.Add(Button("Отмена",()=>w.Close(),"Secondary"));
         });
     }
+    public static void ShowSessionDetails(ParkingData.SessionDetail detail,Action refresh)
+    {
+        Form($"Сессия №{detail.Id}",(p,w)=>{
+            void Render(){
+                var d=ParkingData.SessionDetails(detail.Id);p.Children.Clear();
+                p.Children.Add(Heading($"{d.Plate} · {d.Spot}"));
+                var status=new TextBlock{Text=d.IsActive?"Активная сессия":"Сессия завершена",FontWeight=FontWeights.Bold,FontSize=16,Margin=new Thickness(0,0,0,10),TextWrapping=TextWrapping.Wrap};status.SetResourceReference(TextBlock.ForegroundProperty,d.IsActive?"SecondaryInk":"FreeInk");p.Children.Add(status);
+                var info=new StackPanel();info.Children.Add(Label("Тариф: "+d.Tariff));info.Children.Add(Label($"Заезд: {d.Started:g}"));info.Children.Add(Label($"Плановый выезд: {d.ExpectedEnd?.ToString("g")??"Не указан"}"));
+                if(d.Finished is DateTime finished)info.Children.Add(Label($"Фактический выезд: {finished:g}"));
+                else if(d.ExpectedEnd is DateTime end)info.Children.Add(Label(end<=DateTime.Now?"Плановое время истекло":$"До окончания: {Math.Ceiling((end-DateTime.Now).TotalMinutes):0} мин"));
+                p.Children.Add(Card(info));p.Children.Add(Heading($"{(d.IsActive?"Текущая стоимость":"Оплачено")}: {d.Amount:N2} ₽"));
+                if(AppSession.RoleId is 1 or 2){
+                    if(d.IsActive)p.Children.Add(Button("Оформить выезд и оплату",()=>{w.Close();Payment(d.Id,refresh);}));
+                    else p.Children.Add(Button("Открыть квитанцию",()=>ExtendedUi.ShowReceipt(d.Id)));
+                }
+                p.Children.Add(Button("Обновить данные",Render,"Secondary"));p.Children.Add(Button("Закрыть",()=>w.Close(),"Secondary"));
+            }Render();
+        });
+    }
 }

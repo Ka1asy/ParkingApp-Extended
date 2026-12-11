@@ -104,15 +104,17 @@ class Program
         Check(ParkingData.Notifications().Count(n=>n.SessionId==session&&n.Kind=="due")==1,"no duplicate alert on polling");
         Role(1,admin);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="due"),"administrator receives due alert");
         Role(3,guest);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="due"&&!n.Read),"guest receives own due alert");
+        var own=ParkingData.SessionDetails(session);Check(own.IsActive&&own.Id==session&&own.Plate=="А123ВС56"&&own.ExpectedEnd.HasValue,"guest opens exact linked active session");
         ParkingData.ReadNotifications(session,"due");Check(ParkingData.Notifications().Single(n=>n.SessionId==session&&n.Kind=="due").Read,"guest read state persisted");
-        Role(3,Id("SELECT Id FROM Users WHERE Login=N'new-guest'"));Check(!ParkingData.Notifications().Any(n=>n.SessionId==session),"other guest cannot see session alerts");
+        Role(3,Id("SELECT Id FROM Users WHERE Login=N'new-guest'"));Check(!ParkingData.Notifications().Any(n=>n.SessionId==session),"other guest cannot see session alerts");Reject(()=>ParkingData.SessionDetails(session),"other guest cannot open related session by ID");
         Role(2,op);Check(!ParkingData.Notifications().Single(n=>n.SessionId==session&&n.Kind=="due").Read,"read state is separate per account");
+        Check(ParkingData.SessionDetails(session).IsActive,"operator opens linked session");
         Check(ParkingData.LiveSessions().Single(x=>x.Id==session).Price(DateTime.Now)==180,"live timer price matches tariff and discount");
         var quote=ParkingData.Quote(session);
         Check(quote.Amount==180,"actual session charge including discount");
         ParkingData.Complete(quote,"Карта");
         Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="closed"),"operator receives completed alert");
-        Role(3,guest);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="closed"),"guest receives completed alert");Role(2,op);
+        Role(3,guest);Check(ParkingData.Notifications().Any(n=>n.SessionId==session&&n.Kind=="closed"),"guest receives completed alert");var finished=ParkingData.SessionDetails(session);Check(!finished.IsActive&&finished.Finished.HasValue&&finished.Amount==180,"guest opens exact closed session with final payment");Role(2,op);
         Check(Id("SELECT COUNT(*) FROM Payments WHERE Amount=180 AND Status=N'Оплачено'")==1,"payment recorded");
         Check(Id("SELECT COUNT(*) FROM ParkingSpots WHERE Id=1 AND Status=N'Свободно'")==1,"spot released");
         var receipt=ParkingData.Receipt(session);Check(receipt.Amount==180&&receipt.Method=="Карта"&&receipt.Operator.Contains("demo-operator"),"receipt stores actual payment and operator");
@@ -126,8 +128,19 @@ class Program
         using(var z=ZipFile.OpenRead(xlsx)){using var sheet=z.GetEntry("xl/worksheets/sheet1.xml")!.Open();var xml=XDocument.Load(sheet);Check(xml.Descendants().Any(e=>e.Name.LocalName=="v"&&decimal.TryParse(e.Value,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var v)&&v==180),"valid XLSX export with numeric revenue");}
         var html=Path.Combine(output,"receipt.html");ReportFiles.ReceiptHtml(html,receipt);Check(File.ReadAllText(html).Contains("180"),"electronic receipt saved");
         if(args.Length>1){
-            var autoDir=Path.Combine(output,"automatic");var auto=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today);Check(File.Exists(auto)&&new FileInfo(auto).Length>0,"automatic backup created and verified");
+            var autoDir=Path.Combine(output,"automatic");Directory.CreateDirectory(autoDir);var manual=Path.Combine(autoDir,"manual-copy.bak");File.WriteAllText(manual,"test marker");
+            var oldest=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today.AddDays(-3));
+            var second=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today.AddDays(-2));
+            var third=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today.AddDays(-1));
+            var auto=BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today);Check(File.Exists(auto)&&new FileInfo(auto).Length>0,"automatic backup created and verified");
+            Check(!File.Exists(oldest)&&File.Exists(second)&&File.Exists(third)&&File.Exists(auto),"rotation keeps exactly three most recent verified automatic backups");
+            Check(File.Exists(manual),"rotation preserves manual backup files");
+            var backupAlerts=ParkingData.BackupAlerts();Check(backupAlerts.Count==4&&backupAlerts.All(n=>!n.Read),"administrator receives automatic backup notifications");
             Check(BackupAutomation.Run(AppSession.ConnectionString,autoDir,DateTime.Today)==auto,"daily backup is idempotent");
+            Check(ParkingData.BackupAlerts().Count==4,"no duplicate backup notification on repeated run");
+            var latestBackup=backupAlerts.First();ParkingData.ReadBackupAlerts(latestBackup.AuditId);Check(ParkingData.BackupAlerts().Single(n=>n.AuditId==latestBackup.AuditId).Read,"backup notification read state saved");
+            Role(2,op);Reject(()=>ParkingData.BackupAlerts(),"operator cannot read backup notifications");Reject(()=>ParkingData.ReadBackupAlerts(),"operator cannot mark backup notifications");
+            Role(3,guest);Reject(()=>ParkingData.BackupAlerts(),"guest cannot read backup notifications");Role(1,admin);
             var backup=Path.Combine(output,"test_"+Guid.NewGuid().ToString("N")+".bak");ParkingData.Backup(backup);Check(File.Exists(backup)&&new FileInfo(backup).Length>0,"SQL backup created");
             var restored=ParkingData.RestoreBackup(backup);Check(restored.StartsWith("ParkingApp_Check_Restored_"),"backup restored into separate test database");
             var cs=new SqlConnectionStringBuilder(AppSession.ConnectionString){InitialCatalog=restored};using var c=new SqlConnection(cs.ConnectionString);c.Open();using var cmd=new SqlCommand("SELECT COUNT(*) FROM Payments WHERE Amount=180",c);Check((int)cmd.ExecuteScalar()! == 1,"restored database contains payment history");
@@ -157,6 +170,9 @@ class Program
             CaptureDialog(ExtendedUi.ShowAudit,"09-audit",path);
             CaptureDialog(()=>ExtendedUi.ShowReceipt(Id("SELECT TOP 1 SessionId FROM Payments ORDER BY Id DESC")),"10-receipt",path);
             CaptureDialog(ExtendedUi.ShowBackups,"11-backups",path);
+            CaptureDialog(()=>Ui.ShowSessionDetails(ParkingData.SessionDetails(Id("SELECT TOP 1 Id FROM ParkingSessions WHERE Status=N'Активна'")),()=>{}),"session-opened-from-alert",path);
+            var notificationOwner=new MainWindow();notificationOwner.Show();notificationOwner.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+            CaptureDialog(()=>((Button)notificationOwner.FindName("BtnNotifications")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),"notification-center",path,"Уведомления");notificationOwner.Close();
             Theme.Apply(true);var login=new LoginWindow();((TextBox)login.FindName("TxtLogin")).Text="example-login";((PasswordBox)login.FindName("TxtPassword")).Password="Example123";
             Capture(login,"12-dark-login",path);var darkAdmin=new MainWindow();darkAdmin.ApplyLayout(false);Capture(darkAdmin,"13-dark-admin",path);Role(3,guest);Capture(new MainWindow(),"14-dark-map",path);Theme.Apply(false);
             app.Shutdown();
@@ -168,12 +184,12 @@ class Program
         w.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
         Render(w,name,path);w.Close();
     }
-    static void CaptureDialog(Action show,string name,string path)
+    static void CaptureDialog(Action show,string name,string path,string? expectedTitle=null)
     {
         Exception? failure=null;
         var timer=new DispatcherTimer(DispatcherPriority.ApplicationIdle){Interval=TimeSpan.FromMilliseconds(200)};
         timer.Tick+=(_,_)=>{
-            var w=Application.Current.Windows.OfType<Window>().LastOrDefault(x=>x.IsVisible);
+            var w=Application.Current.Windows.OfType<Window>().LastOrDefault(x=>x.IsVisible&&(expectedTitle==null||x.Title==expectedTitle));
             if(w==null)return;timer.Stop();
             try{Render(w,name,path);}catch(Exception ex){failure=ex;}finally{w.Close();}
         };timer.Start();

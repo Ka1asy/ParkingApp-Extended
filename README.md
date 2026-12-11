@@ -8,14 +8,14 @@
 
 **Desktop parking management system · C# · WPF · SQL Server**
 
-[![Version](https://img.shields.io/badge/Release-v5.0%20Extended-1764ED?style=for-the-badge)](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0)
+[![Version](https://img.shields.io/badge/Release-v5.0.2%20Extended-1764ED?style=for-the-badge)](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0.2)
 ![C#](https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/WPF-Windows-0078D4?style=for-the-badge)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)
-![Checks](https://img.shields.io/badge/Integration%20checks-66%20passed-15803D?style=for-the-badge)
+![Checks](https://img.shields.io/badge/Integration%20checks-78%20passed-15803D?style=for-the-badge)
 
-[**Возможности**](#возможности) · [**Галерея**](#галерея) · [**Запуск**](#быстрый-старт) · [**Релиз**](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0)
+[**Возможности**](#возможности) · [**Галерея**](#галерея) · [**Запуск**](#быстрый-старт) · [**Релиз**](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0.2)
 
 </div>
 
@@ -99,6 +99,24 @@
 </table>
 
 > Все скриншоты сделаны в настоящем приложении из отдельной тестовой базы. Имена, номера автомобилей, телефоны и статистические показатели на них вымышлены. Рабочая база и действующие учётные данные не входят в репозиторий.
+
+## Что нового в v5.0.2
+
+- **Переход из уведомлений:** откройте конкретную связанную сессию прямо из баннера или истории уведомлений. Гость видит только свою сессию; оператор и администратор могут оформить выезд, оплату или открыть квитанцию.
+- **Уведомление о резервной копии:** только администратор получает сообщение об успешном автоматическом копировании с датой, именем файла и результатом ротации. Из сообщения можно открыть управление копиями. Прочтение сохраняется в базе отдельно для каждого администратора.
+- **Ротация копий:** приложение сохраняет три последние автоматические копии. Самая старая удаляется только после успешного создания новой и проверки всех трёх сохраняемых копий. Ручные и сторонние файлы не затрагиваются; при ошибке проверки удаление откладывается.
+
+<table>
+  <tr><th>Центр уведомлений администратора</th><th>Сессия, открытая из уведомления</th></tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/notification-center.png"><img src="docs/screenshots/notification-center.png" alt="Уведомления о резервных копиях" width="300"></a></td>
+    <td align="center" valign="top"><a href="docs/screenshots/session-detail.png"><img src="docs/screenshots/session-detail.png" alt="Подробности связанной парковочной сессии" width="300"></a></td>
+  </tr>
+</table>
+
+**При успешном копировании администратор видит баннер с переходом в резервные копии:**
+
+![Уведомление об автоматической резервной копии](docs/screenshots/backup-notification.png)
 
 ## Что нового в v5.0
 
@@ -187,7 +205,7 @@ dotnet run --project ParkingApp
 
 ## Проверка качества
 
-Версия `v5.0` собрана без ошибок и предупреждений. Пройдены **66 основные проверки**, включая расчёт тарифа, бронирование, контроль прав, восстановление пароля, блокировку аккаунта, журнал, Excel, квитанции и резервные копии. Отдельно проверено восстановление копии предыдущей редакции.
+Версия `v5.0.2` собрана без ошибок и предупреждений. Пройдены **78 основных проверок**, включая расчёт тарифа, бронирование, контроль прав, восстановление пароля, блокировку аккаунта, журнал, Excel, квитанции и резервные копии. Отдельно проверено восстановление копии предыдущей редакции.
 
 ```powershell
 dotnet run --project ParkingApp.Checks
@@ -207,9 +225,9 @@ dotnet run --project ParkingApp.Checks -- integration
 
 
 
-**ParkingApp Extended · v5.0**<br>
+**ParkingApp Extended · v5.0.2**<br>
 Автор репозитория: [Ka1asy](https://github.com/Ka1asy)
 
-[Посмотреть исходный код](https://github.com/Ka1asy/ParkingApp-Extended) · [Открыть релиз v5.0](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0)
+[Посмотреть исходный код](https://github.com/Ka1asy/ParkingApp-Extended) · [Открыть релиз v5.0.2](https://github.com/Ka1asy/ParkingApp-Extended/releases/tag/v5.0.2)
 
 </div>

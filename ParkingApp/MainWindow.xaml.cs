@@ -4,6 +4,8 @@ public partial class MainWindow : Window
 {
     readonly System.Windows.Threading.DispatcherTimer watcher=new(){Interval=TimeSpan.FromSeconds(10)};
     bool desktop;
+    ParkingData.SessionAlert? latestAlert;
+    ParkingData.BackupAlert? latestBackup;
     public MainWindow(){
         InitializeComponent();TxtHeader.Text=AppSession.UserName;
         var staff=AppSession.RoleId is 1 or 2;
@@ -31,18 +33,39 @@ public partial class MainWindow : Window
     private void BtnLayout_Click(object sender,RoutedEventArgs e)=>ApplyLayout(!desktop);
     void RefreshAlerts()
     {
-        var pending=ParkingData.Notifications().Where(n=>!n.Read).ToList();BtnNotifications.Content=pending.Count==0?"Уведомления":$"Уведомления ({pending.Count})";
-        NoticeBanner.Visibility=pending.Count==0?Visibility.Collapsed:Visibility.Visible;
-        if(pending.Count>0)NoticeText.Text=$"{pending[0].Title}\n{pending[0].Message}";
+        var pending=ParkingData.Notifications().Where(n=>!n.Read).ToList();
+        var backups=AppSession.RoleId==1?ParkingData.BackupAlerts().Where(n=>!n.Read).ToList():new List<ParkingData.BackupAlert>();
+        var count=pending.Count+backups.Count;BtnNotifications.Content=count==0?"Уведомления":$"Уведомления ({count})";NoticeBanner.Visibility=count==0?Visibility.Collapsed:Visibility.Visible;
+        latestAlert=pending.FirstOrDefault();latestBackup=backups.FirstOrDefault();
+        if(latestBackup!=null&&(latestAlert==null||latestBackup.Time>=latestAlert.Time)){
+            latestAlert=null;NoticeText.Text=$"{latestBackup.Title}\n{latestBackup.Message}";NoticeOpenButton.Content="К копиям";
+        }else if(latestAlert!=null){latestBackup=null;NoticeText.Text=$"{latestAlert.Title}\n{latestAlert.Message}";NoticeOpenButton.Content="К сессии";}
+    }
+    private void BtnOpenAlert_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>{if(latestBackup is { } b)OpenBackupAlert(b);else if(latestAlert is { } n)OpenAlert(n);});
+    void OpenBackupAlert(ParkingData.BackupAlert alert)
+    {
+        ParkingData.ReadBackupAlerts(alert.AuditId);RefreshAlerts();ExtendedUi.ShowBackups();
+    }
+    void OpenAlert(ParkingData.SessionAlert alert)
+    {
+        var detail=ParkingData.SessionDetails(alert.SessionId);
+        ParkingData.ReadNotifications(alert.SessionId,alert.Kind);RefreshAlerts();
+        Ui.ShowSessionDetails(detail,()=>{RefreshAlerts();if(AppSession.RoleId is 1 or 2 && MainFrame.Content is SessionsPage)Navigate(new SessionsPage());});
     }
     private void BtnNotifications_Click(object sender,RoutedEventArgs e)=>Ui.Run(()=>{
         Ui.Form("Уведомления",(p,w)=>{
-            void Refresh(){p.Children.Clear();var rows=ParkingData.Notifications();
-                p.Children.Add(Ui.Label($"Непрочитанных: {rows.Count(n=>!n.Read)}"));
-                if(rows.Any(n=>!n.Read))p.Children.Add(Ui.Button("Отметить все прочитанными",()=>{ParkingData.ReadNotifications();Refresh();RefreshAlerts();},"Secondary"));
+            void Refresh(){p.Children.Clear();var rows=ParkingData.Notifications();var backups=AppSession.RoleId==1?ParkingData.BackupAlerts():new List<ParkingData.BackupAlert>();
+                var unread=rows.Count(n=>!n.Read)+backups.Count(n=>!n.Read);p.Children.Add(Ui.Label($"Непрочитанных: {unread}"));
+                if(unread>0)p.Children.Add(Ui.Button("Отметить все прочитанными",()=>{ParkingData.ReadNotifications();if(AppSession.RoleId==1)ParkingData.ReadBackupAlerts();Refresh();RefreshAlerts();},"Secondary"));
+                var cards=new List<(DateTime Time,bool Read,UIElement Card)>();
                 foreach(var n in rows){var card=new System.Windows.Controls.StackPanel();card.Children.Add(Ui.Heading(n.Title));card.Children.Add(Ui.Label(n.Message));
+                    card.Children.Add(Ui.Button("Открыть сессию",()=>{OpenAlert(n);Refresh();}));
                     if(!n.Read)card.Children.Add(Ui.Button("Прочитано",()=>{ParkingData.ReadNotifications(n.SessionId,n.Kind);Refresh();RefreshAlerts();},"Secondary"));
-                    p.Children.Add(Ui.Card(card));}if(rows.Count==0)p.Children.Add(Ui.Label("Пока нет уведомлений о парковочных сессиях."));
+                    cards.Add((n.Time,n.Read,Ui.Card(card)));}
+                foreach(var n in backups){var card=new System.Windows.Controls.StackPanel();card.Children.Add(Ui.Heading(n.Title));card.Children.Add(Ui.Label(n.Message));card.Children.Add(Ui.Button("Открыть резервные копии",()=>{OpenBackupAlert(n);Refresh();}));
+                    if(!n.Read)card.Children.Add(Ui.Button("Прочитано",()=>{ParkingData.ReadBackupAlerts(n.AuditId);Refresh();RefreshAlerts();},"Secondary"));cards.Add((n.Time,n.Read,Ui.Card(card)));}
+                foreach(var item in cards.OrderBy(x=>x.Read).ThenByDescending(x=>x.Time))p.Children.Add(item.Card);
+                if(cards.Count==0)p.Children.Add(Ui.Label("Пока нет уведомлений."));
             } Refresh();
         });RefreshAlerts();
     });
